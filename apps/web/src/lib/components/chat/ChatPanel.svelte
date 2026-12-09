@@ -127,7 +127,10 @@
 		{#each conv.messages as m, i (m.id)}
 			{@const first = head(i)}
 			<article
-				class={['group relative flex gap-3 px-4 py-0.5 hover:bg-bg-3/40', first && i > 0 && 'mt-3']}
+				class={[
+					'group relative flex gap-3 px-4 py-0.5 hover:bg-bg-3/40',
+					first && i > 0 && 'mt-3 compact:mt-1'
+				]}
 			>
 				<div class="w-8 shrink-0">
 					{#if first}<Avatar name={m.author_name} class="size-8 text-[13px]" />{/if}

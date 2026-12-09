@@ -11,7 +11,7 @@ import (
 )
 
 const countMessagesBefore = `-- name: CountMessagesBefore :one
-SELECT count(*) AS n, CAST(COALESCE(sum(length(body)), 0) AS INTEGER) AS bytes
+SELECT count(*) AS n, CAST(COALESCE(sum(length(CAST(body AS BLOB))), 0) AS INTEGER) AS bytes
 FROM messages WHERE created_at < ?
 `
 
@@ -284,7 +284,7 @@ func (q *Queries) ListUserSessions(ctx context.Context, arg ListUserSessionsPara
 const storageCounts = `-- name: StorageCounts :one
 SELECT
   (SELECT count(*) FROM messages) AS messages,
-  (SELECT CAST(COALESCE(sum(length(body)), 0) AS INTEGER) FROM messages) AS message_bytes,
+  (SELECT CAST(COALESCE(sum(length(CAST(body AS BLOB))), 0) AS INTEGER) FROM messages) AS message_bytes,
   (SELECT count(*) FROM sessions) AS sessions,
   (SELECT count(*) FROM guests) AS guests,
   (SELECT count(*) FROM join_codes) AS join_codes,

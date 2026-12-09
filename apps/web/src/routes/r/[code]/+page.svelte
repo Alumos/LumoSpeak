@@ -15,6 +15,8 @@
 	import DeviceCheck from '#lib/components/voice/DeviceCheck.svelte';
 	import NetworkBadge from '#lib/components/voice/NetworkBadge.svelte';
 	import Stage from '#lib/components/voice/Stage.svelte';
+	import Hotkeys from '#lib/components/voice/Hotkeys.svelte';
+	import SettingsDialog from '#lib/components/settings/SettingsDialog.svelte';
 	import UpgradeDialog from '#lib/components/voice/UpgradeDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { api, ApiError } from '#lib/api/client.js';
@@ -33,7 +35,7 @@
 	let nickname = $state(localStorage.getItem(NICK) ?? '');
 	let busy = $state(false);
 	let error = $state('');
-	let showSettings = $state(false);
+	let settingsOpen = $state(false);
 	let upgrading = $state(false);
 	let chatOpen = $state(false);
 
@@ -81,7 +83,6 @@
 	}
 
 	function enter() {
-		showSettings = false;
 		void voice.connect(key, mode === 'member' ? `/join/${code}/rtc-token` : '/guest/rtc-token');
 	}
 
@@ -165,7 +166,7 @@
 
 		<main class="flex min-h-0 flex-1 flex-col bg-bg-2">
 			<section class="relative flex min-h-0 flex-1">
-				{#if inRoom && !showSettings}
+				{#if inRoom}
 					<div class="min-w-0 flex-1"><Stage {canKick} /></div>
 					<RoomChat
 						bind:open={chatOpen}
@@ -192,7 +193,7 @@
 				{#snippet extra()}
 					<ChatToggle bind:open={chatOpen} guest={mode === 'guest'} />
 					{#if inRoom}
-						<IconButton label="语音设置" onclick={() => (showSettings = !showSettings)}>
+						<IconButton label="设置" onclick={() => (settingsOpen = true)}>
 							<Settings2 />
 						</IconButton>
 					{/if}
@@ -210,4 +211,6 @@
 			}}
 		/>
 	{/if}
+	<Hotkeys />
+	<SettingsDialog bind:open={settingsOpen} account={false} />
 {/if}

@@ -80,3 +80,48 @@ export interface GuestInfo {
 	title: string;
 	perms: { speak: boolean; chat: boolean; screen: boolean; music: boolean };
 }
+
+export interface SiteSettings {
+	registration_mode: 'invite' | 'open' | 'closed';
+	anon_temp_rooms: boolean;
+	guest_default_perms: { speak: boolean; chat: boolean };
+	message_retention_days: number;
+	temp_room_idle_minutes: number;
+	session_ttl_days: number;
+	backup_keep: number;
+}
+
+export interface Storage {
+	settings: SiteSettings;
+	usage: {
+		messages: { count: number; bytes?: number };
+		sessions: { count: number };
+		guests: { count: number };
+		join_codes: { count: number };
+		invites: { count: number };
+		users: { count: number };
+		backups: { count: number; bytes: number; latest: number };
+	};
+	db_bytes: number;
+	data_bytes: number;
+	disk_free: number;
+	disk_total: number;
+}
+
+export interface CleanupPreview {
+	messages: number;
+	message_bytes: number;
+	sessions: number;
+	backups: number;
+	backup_bytes: number;
+	confirm_token?: string;
+}
+
+export interface AuditEntry {
+	id: string;
+	key: string;
+	old: string;
+	new: string;
+	by: string;
+	changed_at: number;
+}

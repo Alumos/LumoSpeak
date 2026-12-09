@@ -31,7 +31,7 @@
 	{#each spaces.channels.filter((c) => c.kind === 'text') as ch (ch.id)}
 		<li>
 			<button
-				class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-text-2 hover:bg-bg-3 hover:text-text-1 data-[here]:bg-bg-3 data-[here]:text-text-1 data-[unread]:text-text-1"
+				class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-text-2 hover:bg-bg-3 hover:text-text-1 data-[here]:bg-bg-3 data-[here]:text-text-1 data-[unread]:text-text-1 compact:h-7"
 				data-here={ch.id === textId || undefined}
 				data-unread={unread(ch.id) || undefined}
 				onclick={() => onText?.(ch)}
@@ -48,7 +48,7 @@
 		<li>
 			<div class="group relative">
 				<button
-					class="group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-text-2 hover:bg-bg-3 hover:text-text-1 data-[here]:bg-bg-3 data-[here]:text-text-1"
+					class="group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-text-2 hover:bg-bg-3 hover:text-text-1 data-[here]:bg-bg-3 data-[here]:text-text-1 compact:h-7"
 					data-here={here || undefined}
 					onclick={() => {
 						onVoice?.(ch);
@@ -81,7 +81,7 @@
 							name={m.name}
 							enabled={here && m.identity !== voice.selfId}
 						>
-							<li class="flex h-7 items-center gap-2 pr-2 pl-8 text-[13px] text-text-2">
+							<li class="flex h-7 items-center gap-2 pr-2 pl-8 text-[13px] text-text-2 compact:h-6">
 								<span
 									class="rounded-full ring-0 ring-speak transition-[box-shadow] duration-75 data-[speaking]:ring-2"
 									{@attach level(() =>

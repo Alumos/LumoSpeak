@@ -4,6 +4,7 @@
 @import '@fontsource-variable/inter';
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant compact (&:where(.compact, .compact *));
 
 /* LumoSpeak 深色主题令牌（docs/03-ui-design.md §2.1）。浅色主题沿用同一组语义名，后续补充。 */
 :root {
@@ -48,6 +49,21 @@
 	--radius: 8px;
 	--radius-card: 12px;
 	--radius-icon: 10px;
+}
+
+/* 浅色主题：同一组语义名换一套值 */
+:root[data-theme='light'] {
+	color-scheme: light;
+
+	--bg-0: #e9ebef;
+	--bg-1: #f6f7f9;
+	--bg-2: #ffffff;
+	--bg-3: #e6e8ed;
+	--line: rgb(0 0 0 / 0.07);
+	--line-strong: rgb(0 0 0 / 0.14);
+	--text-1: #17181c;
+	--text-2: #4b4f5a;
+	--text-3: #7c808b;
 }
 
 @theme inline {

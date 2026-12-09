@@ -68,7 +68,9 @@
 - 2026-12-09T15:05Z [TOOL] 本地开发库原先只有 lumo 和 tester_a；为测试往 .cache/devdata/lumo.db 插了一条一次性邀请码并注册 tester_b（密码在 .cache/devdata/test-accounts）。ego 脚本拿不到外部环境变量，密码用不加引号的 heredoc 在 shell 里展开。
 - 2026-12-09T15:25Z [TOOL] M3c-1 进行中（未完成）：已加迁移 00005（settings_audit、sessions_last_seen 索引）、queries/admin.sql（保留清理、存储计数、账号会话/密码/显示名）、internal/settings（Values 默认值与范围、逐项回退解析、Diff、带一分钟缓存的 Get、事务内 Save + 修改记录，有单测）。
 - 2026-12-10T01:10Z [TOOL] M3c-1 后端完成：auth.SessionTTL + account.go（/api/me、/me/password、/me/sessions）、internal/admin（设置、预览确认令牌、存储、清理、通知、Janitor：每小时清理、每天 incremental_vacuum + VACUUM INTO 备份轮转）、guest 用 guest_default_perms 并支持匿名建房；TestM3Settings 覆盖。
-- [PLANS] M3c-2：前端设置对话框（Dialog+Tabs：语音/外观/按键/账号/管理/存储），管理员登录后查 /api/admin/notices 提示磁盘不足。
+- 2026-12-10T07:15+08:00 [TOOL] M3c-2 前端完成：SettingsDialog（Tabs：语音=DeviceCheck、外观、按键、账号、管理），appearance store（data-theme、--brand、compact 自定义变体），Hotkeys 组件（PTT/闭麦/闭听，两页共用；房间页之前没有 PTT 处理）。ego-lite 验证管理页预览确认、修改记录、浅色主题、按键与设备列表。消息字节数改为 length(CAST(body AS BLOB))。M3 代码完成，待 VPS 验收弱网与房间聊天推送。
+- 2026-12-10T07:15+08:00 [TOOL] 本地开发库把 tester_a 提升为 admin 以测试管理页。
+- [PLANS] 下一步 M4：音效板、音乐 Bot、飘屏表情（见 docs/06）。头像上传、图片与音效的保留项随 M4 媒体管线一起做。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。

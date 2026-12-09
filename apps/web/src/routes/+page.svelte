@@ -3,6 +3,8 @@
 	import { ArrowLeft, ChevronDown, Hash, Link, LogOut, Plus, Settings2 } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import IconButton from '#lib/components/shell/IconButton.svelte';
+	import SettingsDialog from '#lib/components/settings/SettingsDialog.svelte';
+	import Hotkeys from '#lib/components/voice/Hotkeys.svelte';
 	import ChatPanel from '#lib/components/chat/ChatPanel.svelte';
 	import ChatToggle from '#lib/components/chat/ChatToggle.svelte';
 	import RoomChat from '#lib/components/chat/RoomChat.svelte';
@@ -17,7 +19,6 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { api, ApiError } from '#lib/api/client.js';
 	import type { Channel, Invite } from '#lib/api/types.js';
-	import { prefs } from '#lib/audio/prefs.svelte.js';
 	import { session } from '#lib/stores/session.svelte.js';
 	import { spaces } from '#lib/stores/spaces.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
@@ -28,12 +29,12 @@
 		me.site_role === 'owner' || me.site_role === 'admin' || spaces.current?.role === 'admin'
 	);
 	const here = $derived(spaces.channel(voice.channelId));
-	let showSettings = $state(false);
+	let settingsOpen = $state(false);
 	let chatOpen = $state(false);
 	// 主区域显示的文字频道；null 表示显示语音舞台
 	let textId = $state<string | null>(null);
 	const textChannel = $derived(spaces.channel(textId));
-	const mainVisible = $derived(showSettings || inRoom || !!textChannel);
+	const mainVisible = $derived(inRoom || !!textChannel);
 	const selfId = $derived(`u:${me.id}`);
 	const myName = $derived(me.display_name || me.username);
 
@@ -65,6 +66,12 @@
 	};
 
 	spaces.start().catch(() => toast.error('社区列表加载失败，刷新一下'));
+	const role = session.user?.site_role; // 只在进入页面时提示一次
+	if (role === 'owner' || role === 'admin') {
+		api<{ disk_low: boolean }>('GET', '/admin/notices')
+			.then((n) => n.disk_low && toast.warning('服务器磁盘剩余不到 10%，去设置里的存储看看'))
+			.catch(() => {});
+	}
 	onDestroy(() => {
 		spaces.stop();
 		void voice.leave();
@@ -90,23 +97,9 @@
 			toast.error(e instanceof ApiError ? e.message : '没能生成邀请链接');
 		}
 	}
-
-	// 按键说话：输入框里打字时不触发
-	const typing = (e: KeyboardEvent) =>
-		e.target instanceof HTMLElement &&
-		(e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
-	function onKey(e: KeyboardEvent, down: boolean) {
-		if (prefs.mode !== 'ptt' || e.code !== prefs.pttKey || typing(e) || e.repeat) return;
-		e.preventDefault();
-		voice.setPtt(down);
-	}
 </script>
 
-<svelte:window
-	onkeydown={(e: KeyboardEvent) => onKey(e, true)}
-	onkeyup={(e: KeyboardEvent) => onKey(e, false)}
-	onblur={() => voice.setPtt(false)}
-/>
+<Hotkeys />
 
 <div
 	class="grid h-full grid-cols-[52px_240px_1fr] bg-bg-0 max-[959px]:grid-cols-[240px_1fr] max-[639px]:grid-cols-[1fr]"
@@ -163,12 +156,8 @@
 				onText={(ch: Channel) => {
 					textId = ch.id;
 					chatOpen = false;
-					showSettings = false;
 				}}
-				onVoice={() => {
-					textId = null;
-					showSettings = false;
-				}}
+				onVoice={() => (textId = null)}
 				onInvite={isAdmin ? (ch: Channel) => openRoom(ch) : undefined}
 			/>
 		</div>
@@ -186,11 +175,7 @@
 					{/if}
 				</div>
 			</div>
-			<IconButton
-				label="语音设置"
-				class="size-8 [&_svg]:size-4"
-				onclick={() => (showSettings = !showSettings)}
-			>
+			<IconButton label="设置" class="size-8 [&_svg]:size-4" onclick={() => (settingsOpen = true)}>
 				<Settings2 />
 			</IconButton>
 			<IconButton label="退出登录" class="size-8 [&_svg]:size-4" onclick={logout}>
@@ -206,9 +191,7 @@
 		]}
 	>
 		<section class="relative flex min-h-0 flex-1">
-			{#if showSettings}
-				<div class="grid flex-1 place-items-center overflow-y-auto"><DeviceCheck /></div>
-			{:else if textChannel}
+			{#if textChannel}
 				<div class="flex min-w-0 flex-1 flex-col">
 					<header class="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4">
 						<IconButton
@@ -238,18 +221,14 @@
 			{:else}
 				<div class="grid flex-1 place-items-center overflow-y-auto"><DeviceCheck /></div>
 			{/if}
-			{#if inRoom && !showSettings && !textChannel}
+			{#if inRoom && !textChannel}
 				<RoomChat bind:open={chatOpen} {selfId} {myName} canModerate={isAdmin} />
 			{/if}
 		</section>
 		<ControlBar>
 			{#snippet extra()}
 				<ChatToggle bind:open={chatOpen} />
-				<IconButton
-					label="语音设置"
-					class="min-[640px]:hidden"
-					onclick={() => (showSettings = !showSettings)}
-				>
+				<IconButton label="设置" class="min-[640px]:hidden" onclick={() => (settingsOpen = true)}>
 					<Settings2 />
 				</IconButton>
 			{/snippet}
@@ -258,3 +237,4 @@
 </div>
 
 <RoomDialog bind:open={roomDialog} target={roomTarget} />
+<SettingsDialog bind:open={settingsOpen} />

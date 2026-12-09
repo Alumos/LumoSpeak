@@ -9,6 +9,8 @@ export interface VoicePrefs {
 	threshold: number; // 0..1
 	noiseSuppression: boolean;
 	pttKey: string; // KeyboardEvent.code
+	muteKey: string; // 组合键，见 hotkeys.ts；空字符串为未设置
+	deafenKey: string;
 }
 
 const KEY = 'lumo.voice';
@@ -18,7 +20,9 @@ const defaults: VoicePrefs = {
 	mode: 'vad',
 	threshold: 0.35,
 	noiseSuppression: true,
-	pttKey: 'Space'
+	pttKey: 'Space',
+	muteKey: 'Ctrl+Shift+KeyM',
+	deafenKey: 'Ctrl+Shift+KeyD'
 };
 
 function load(): VoicePrefs {

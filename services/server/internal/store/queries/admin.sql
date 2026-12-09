@@ -18,7 +18,7 @@ ORDER BY a.changed_at DESC, a.id DESC LIMIT ?;
 DELETE FROM settings_audit WHERE changed_at < ?;
 
 -- name: CountMessagesBefore :one
-SELECT count(*) AS n, CAST(COALESCE(sum(length(body)), 0) AS INTEGER) AS bytes
+SELECT count(*) AS n, CAST(COALESCE(sum(length(CAST(body AS BLOB))), 0) AS INTEGER) AS bytes
 FROM messages WHERE created_at < ?;
 
 -- name: DeleteMessagesBefore :execrows
@@ -37,7 +37,7 @@ WHERE revoked_at IS NOT NULL OR expires_at <= ? OR (max_uses IS NOT NULL AND use
 -- name: StorageCounts :one
 SELECT
   (SELECT count(*) FROM messages) AS messages,
-  (SELECT CAST(COALESCE(sum(length(body)), 0) AS INTEGER) FROM messages) AS message_bytes,
+  (SELECT CAST(COALESCE(sum(length(CAST(body AS BLOB))), 0) AS INTEGER) FROM messages) AS message_bytes,
   (SELECT count(*) FROM sessions) AS sessions,
   (SELECT count(*) FROM guests) AS guests,
   (SELECT count(*) FROM join_codes) AS join_codes,

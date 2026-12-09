@@ -8,6 +8,9 @@
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import type { LayoutProps } from './$types';
+	import { appearance, applyAppearance } from '#lib/stores/appearance.svelte.js';
+
+	applyAppearance();
 
 	let { children }: LayoutProps = $props();
 	let failed = $state(false);
@@ -37,4 +40,4 @@
 		</div>
 	{/if}
 </Tooltip.Provider>
-<Toaster theme="dark" position="top-center" />
+<Toaster theme={appearance.theme} position="top-center" />
