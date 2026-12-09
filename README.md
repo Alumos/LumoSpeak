@@ -31,11 +31,14 @@
 ## 快速部署
 
 ```bash
-# 在 VPS 上，任选一个空目录：
-curl -fsSLO https://raw.githubusercontent.com/<owner>/LumoSpeak/main/deploy/compose.yaml
-curl -fsSL  https://raw.githubusercontent.com/<owner>/LumoSpeak/main/deploy/livekit.yaml.example -o livekit.yaml
-echo "GH_OWNER=<owner>" > .env
-docker compose up -d
+# 本机：把部署文件拷到 VPS 上的一个空目录
+scp deploy/compose.yaml <vps>:lumospeak/compose.yaml
+scp deploy/livekit.yaml.example <vps>:lumospeak/livekit.yaml
+scp deploy/.env.example <vps>:lumospeak/.env
+
+# VPS：镜像在 ghcr.io/alumos/lumospeak；仓库私有时镜像也是私有的，需要先登录一次
+echo <PAT(read:packages)> | docker login ghcr.io -u Alumos --password-stdin
+cd lumospeak && docker compose up -d
 docker compose logs lumo-server | grep setup   # 取站长初始化令牌
 ```
 
