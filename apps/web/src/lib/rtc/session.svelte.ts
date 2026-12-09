@@ -88,6 +88,24 @@ class VoiceSession {
 	private mutedBeforeDeafen = false;
 	private dataHandlers = new Map<string, Set<(msg: unknown) => void>>();
 
+	private peerHandlers = new Map<string, Set<(msg: unknown, from: string) => void>>();
+
+	/** 订阅其他参与者经 data 通道发来的某类消息（回调带发送者身份），返回取消函数。 */
+	onPeerData(topic: string, fn: (msg: unknown, from: string) => void): () => void {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- 回调集合，不参与渲染
+		const set = this.peerHandlers.get(topic) ?? new Set();
+		set.add(fn);
+		this.peerHandlers.set(topic, set);
+		return () => set.delete(fn);
+	}
+
+	/** 向房间里其他人发送一条 data 消息。lossy 适合飘屏这类丢了也无所谓的消息。 */
+	async sendData(topic: string, data: unknown, reliable: boolean) {
+		const lp = this.room?.localParticipant;
+		if (!lp || this.phase !== 'connected') return;
+		await lp.publishData(new TextEncoder().encode(JSON.stringify(data)), { reliable, topic });
+	}
+
 	/** 订阅服务器经房间 data 通道发来的某类消息，返回取消函数。 */
 	onData(topic: string, fn: (msg: unknown) => void): () => void {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- 回调集合，不参与渲染
@@ -275,14 +293,18 @@ class VoiceSession {
 			.on(
 				RoomEvent.DataReceived,
 				(payload: Uint8Array, participant?: Participant, _kind?: unknown, topic?: string) => {
-					// 只接受服务器发出的 data（participant 为空），参与者无法伪造聊天消息
-					if (participant || !topic) return;
+					// 服务器发的（participant 为空，如聊天）和参与者发的（如表情、音效）分开分发，
+					// 参与者无法冒充服务器
+					if (!topic) return;
+					let msg: unknown;
 					try {
-						const msg = JSON.parse(new TextDecoder().decode(payload)) as unknown;
-						this.dataHandlers.get(topic)?.forEach((fn) => fn(msg));
+						msg = JSON.parse(new TextDecoder().decode(payload)) as unknown;
 					} catch {
-						/* 忽略无法解析的数据 */
+						return;
 					}
+					if (participant)
+						this.peerHandlers.get(topic)?.forEach((fn) => fn(msg, participant.identity));
+					else this.dataHandlers.get(topic)?.forEach((fn) => fn(msg));
 				}
 			)
 			.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {

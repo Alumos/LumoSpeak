@@ -11,6 +11,7 @@
 		PhoneOff
 	} from '@lucide/svelte';
 	import IconButton from '#lib/components/shell/IconButton.svelte';
+	import ReactButton from './ReactButton.svelte';
 	import { prefs, savePrefs } from '#lib/audio/prefs.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
 
@@ -49,6 +50,7 @@
 		>
 			<AudioWaveform />
 		</IconButton>
+		<ReactButton />
 		<IconButton label="屏幕共享" disabled><MonitorUp /></IconButton>
 		<IconButton label="30 秒回放" disabled><History /></IconButton>
 		{@render extra?.()}
