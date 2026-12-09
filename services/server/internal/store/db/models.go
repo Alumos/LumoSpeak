@@ -8,6 +8,34 @@ import (
 	"database/sql"
 )
 
+type Channel struct {
+	ID           string
+	SpaceID      string
+	Kind         string
+	Name         string
+	Position     int64
+	GroupName    string
+	UserLimit    int64
+	VoiceQuality string
+	CreatedAt    int64
+}
+
+type Invite struct {
+	Code      string
+	CreatedBy string
+	MaxUses   sql.NullInt64
+	UsedCount int64
+	ExpiresAt sql.NullInt64
+	RevokedAt sql.NullInt64
+	CreatedAt int64
+}
+
+type InviteUse struct {
+	Code   string
+	UserID string
+	UsedAt int64
+}
+
 type Session struct {
 	ID         string
 	UserID     string
@@ -22,6 +50,21 @@ type Session struct {
 type Setting struct {
 	Key   string
 	Value string
+}
+
+type Space struct {
+	ID        string
+	Name      string
+	Icon      string
+	OwnerID   string
+	CreatedAt int64
+}
+
+type SpaceMember struct {
+	SpaceID  string
+	UserID   string
+	Role     string
+	JoinedAt int64
 }
 
 type User struct {

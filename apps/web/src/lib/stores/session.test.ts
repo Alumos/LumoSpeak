@@ -18,10 +18,12 @@ describe('routeFor', () => {
 	it('sends anonymous visitors to /login', () => {
 		expect(routeFor('/', { user: null, setupRequired: false })).toBe('/login');
 		expect(routeFor('/login', { user: null, setupRequired: false })).toBeNull();
+		expect(routeFor('/register', { user: null, setupRequired: false })).toBeNull();
 	});
 	it('keeps signed-in users out of auth pages', () => {
 		expect(routeFor('/login', { user, setupRequired: false })).toBe('/');
 		expect(routeFor('/setup', { user, setupRequired: false })).toBe('/');
+		expect(routeFor('/register', { user, setupRequired: false })).toBe('/');
 		expect(routeFor('/', { user, setupRequired: false })).toBeNull();
 	});
 });

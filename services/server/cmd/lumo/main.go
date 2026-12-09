@@ -19,6 +19,8 @@ import (
 	"lumospeak/server/internal/config"
 	"lumospeak/server/internal/httpx"
 	"lumospeak/server/internal/lk"
+	"lumospeak/server/internal/presence"
+	"lumospeak/server/internal/space"
 	"lumospeak/server/internal/store"
 	"lumospeak/server/internal/webui"
 )
@@ -101,7 +103,7 @@ func runServer() error {
 		slog.Info("site not initialized; open the site in a browser and enter this setup token", "setup_token", tok)
 	}
 
-	handler, err := buildHandler(cfg, st)
+	handler, err := buildHandler(ctx, cfg, st)
 	if err != nil {
 		return err
 	}
@@ -152,14 +154,33 @@ func newServer(h http.Handler) *http.Server {
 	}
 }
 
-func buildHandler(cfg config.Config, st *store.Store) (http.Handler, error) {
-	authSvc := &auth.Service{St: st, DataDir: cfg.DataDir, IP: httpx.ClientIP{Trusted: cfg.TrustedProxies, Header: cfg.ClientIPHeader}}
+func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http.Handler, error) {
+	keys, err := lk.LoadKeyFile(cfg.Path(bootstrap.FileLiveKitKeys))
+	if err != nil {
+		return nil, fmt.Errorf("livekit keys: %w", err)
+	}
+	spaceSvc := &space.Service{St: st, Keys: keys}
+	pres := presence.New(keys, &lk.RoomService{URL: cfg.LiveKitURL, Keys: keys}, spaceSvc.Resolve)
+	pres.Hub.Auth = space.WSAuth{S: spaceSvc}
+	spaceSvc.Presence = pres
+	if err := spaceSvc.EnsureDefault(ctx); err != nil {
+		return nil, err
+	}
+	go pres.Rebuild(ctx)
+
+	authSvc := &auth.Service{
+		St: st, DataDir: cfg.DataDir,
+		IP:    httpx.ClientIP{Trusted: cfg.TrustedProxies, Header: cfg.ClientIPHeader},
+		Hooks: auth.Hooks{OwnerCreated: spaceSvc.CreateDefault, UserJoined: spaceSvc.JoinAll},
+	}
 
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/healthz", func(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version})
 	})
+	api.HandleFunc("POST /api/hooks/livekit", pres.HandleWebhook)
 	authSvc.Routes(api)
+	spaceSvc.Routes(api)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "接口不存在")
 	})
@@ -173,9 +194,7 @@ func buildHandler(cfg config.Config, st *store.Store) (http.Handler, error) {
 	mux.Handle("/api/", httpx.NoStore(authSvc.Middleware(api)))
 	mux.Handle("/rtc", rtc)
 	mux.Handle("/rtc/", rtc)
-	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) { // M1 实现
-		httpx.Error(w, http.StatusNotFound, "not_found", "接口不存在")
-	})
+	mux.Handle("/ws", authSvc.Middleware(http.HandlerFunc(pres.Hub.ServeWS)))
 	mux.Handle("/", webui.Handler())
 	return securityHeaders(mux), nil
 }

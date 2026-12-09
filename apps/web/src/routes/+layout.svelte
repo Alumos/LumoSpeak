@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import { session, routeFor } from '#lib/stores/session.svelte.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -36,3 +37,4 @@
 		</div>
 	{/if}
 </Tooltip.Provider>
+<Toaster theme="dark" position="top-center" />

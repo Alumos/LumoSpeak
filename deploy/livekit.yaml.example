@@ -12,8 +12,8 @@ room:
   empty_timeout: 300
 logging:
   level: info
-# M1 启用（lumo-server 届时实现 /api/hooks/livekit；api_key 必须与 livekit-keys.yaml 中的键名 lumo 一致）：
-# webhook:
-#   api_key: lumo
-#   urls:
-#     - http://lumo-server:7881/api/hooks/livekit
+# 进出房间事件推给 lumo-server，用于频道树的在线成员；api_key 必须与 livekit-keys.yaml 中的键名 lumo 一致
+webhook:
+  api_key: lumo
+  urls:
+    - http://lumo-server:7881/api/hooks/livekit

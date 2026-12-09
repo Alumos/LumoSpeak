@@ -5,12 +5,14 @@ class Session {
 	ready = $state(false);
 	user = $state<User | null>(null);
 	setupRequired = $state(false);
+	registration = $state<SessionInfo['registration']>('invite');
 
 	async refresh() {
 		const s = await api<SessionInfo>('GET', '/session');
 		setCsrf(s.csrf);
 		this.user = s.user ?? null;
 		this.setupRequired = s.setup_required;
+		this.registration = s.registration;
 		this.ready = true;
 	}
 
@@ -24,6 +26,16 @@ class Session {
 		await this.refresh();
 	}
 
+	async register(input: {
+		username: string;
+		display_name: string;
+		password: string;
+		invite: string;
+	}) {
+		await api('POST', '/auth/register', input);
+		await this.refresh();
+	}
+
 	async logout() {
 		await api('POST', '/auth/logout');
 		await this.refresh();
@@ -33,13 +45,13 @@ class Session {
 export const session = new Session();
 
 /** 根据会话状态决定当前路径应该去哪里；返回 null 表示留在原地。 */
-export type AppRoute = '/' | '/login' | '/setup';
+export type AppRoute = '/' | '/login' | '/setup' | '/register';
 
 export function routeFor(
 	path: string,
 	s: { user: User | null; setupRequired: boolean }
 ): AppRoute | null {
 	if (s.setupRequired) return path === '/setup' ? null : '/setup';
-	if (!s.user) return path === '/login' ? null : '/login';
-	return path === '/setup' || path === '/login' ? '/' : null;
+	if (!s.user) return path === '/login' || path === '/register' ? null : '/login';
+	return path === '/setup' || path === '/login' || path === '/register' ? '/' : null;
 }

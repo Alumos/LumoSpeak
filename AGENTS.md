@@ -34,6 +34,14 @@ scripts/hostenv.sh pnpm --dir apps/web dev   # http://localhost:5173
 
 `pnpm` 由 `.cache/bin/pnpm` 小脚本转调 `npx pnpm@12.28.0`，不做全局安装。
 
+宿主机语音联调：LiveKit 用源码编译到 `.cache/bin/livekit-server`（`GOWORK=off`，在模块缓存目录里 `go build`），配置放在 `.cache/devdata/livekit.yaml`，只监听 127.0.0.1、只用 `lo0`、`use_external_ip: false`，webhook 指向 `http://127.0.0.1:7881/api/hooks/livekit`：
+
+```bash
+.cache/bin/livekit-server --config .cache/devdata/livekit.yaml --key-file .cache/devdata/livekit-keys.yaml --node-ip 127.0.0.1
+```
+
+浏览器自动化测试不要调用真麦克风：在点击进房之前，在页面里把 `navigator.mediaDevices.getUserMedia` 换成振荡器生成的 MediaStream。第二个参会者用 `http://[::1]:5173` 打开（cookie 按主机名隔离）。
+
 ## 约定
 
 - Go：`gofmt`、`go vet`、`staticcheck`（版本固定在 Makefile）。SQL 写在 `services/server/internal/store/queries/*.sql`，改完执行 `make sqlc`（sqlc v1.31.1），CI 会用 `sqlc diff` 检查生成代码是否最新。迁移用 goose，文件在 `internal/store/migrations/`。

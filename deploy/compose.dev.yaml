@@ -39,9 +39,14 @@ services:
 
   livekit:
     image: livekit/livekit-server:v1.13.11
-    # 开发模式使用内置密钥 devkey/secret（M1 起 lumo-server 在开发环境读取同一对密钥）。
-    command: ["--dev", "--bind", "0.0.0.0", "--node-ip", "127.0.0.1", "--udp-port", "7881"]
+    # 密钥文件由 lumo-server 首次启动时生成；生成之前 livekit 会退出，靠 restart 重试。
+    command: ["--config", "/etc/livekit.yaml", "--key-file", "/data/livekit-keys.yaml", "--node-ip", "127.0.0.1"]
+    volumes:
+      - ./livekit.dev.yaml:/etc/livekit.yaml:ro
+      - devdata:/data:ro
     ports: ["7881:7881/udp"]
+    depends_on: [lumo-server]
+    restart: unless-stopped
 
   web-dev:
     image: node:26-alpine

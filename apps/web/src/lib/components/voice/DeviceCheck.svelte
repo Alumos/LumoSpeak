@@ -1,0 +1,208 @@
+<script lang="ts">
+	import { onDestroy } from 'svelte';
+	import { Play, Square } from '@lucide/svelte';
+	import * as Select from '#lib/components/ui/select/index.js';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
+	import { Slider } from '#lib/components/ui/slider/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { listDevices } from '#lib/audio/mic.js';
+	import { flag, level } from '#lib/audio/level.js';
+	import { prefs, savePrefs, type SpeakMode } from '#lib/audio/prefs.svelte.js';
+	import { voice } from '#lib/rtc/session.svelte.js';
+
+	let inputs = $state<MediaDeviceInfo[]>([]);
+	let outputs = $state<MediaDeviceInfo[]>([]);
+	let error = $state('');
+	let ready = $state(false);
+	let recState = $state<'idle' | 'rec' | 'play'>('idle');
+	let player: HTMLAudioElement | null = null;
+
+	const modes: { value: SpeakMode; label: string }[] = [
+		{ value: 'vad', label: '自动' },
+		{ value: 'ptt', label: '按键' },
+		{ value: 'open', label: '常开' }
+	];
+	const keyName = $derived(
+		prefs.pttKey === 'Space' ? '空格' : prefs.pttKey.replace(/^Key|^Digit/, '')
+	);
+	const label = (list: MediaDeviceInfo[], id: string) =>
+		list.find((d) => d.deviceId === id)?.label || list[0]?.label || '默认';
+
+	async function init() {
+		try {
+			const mic = await voice.ensureMic();
+			({ inputs, outputs } = await listDevices());
+			prefs.micId ||= mic.deviceId;
+			ready = true;
+		} catch (e) {
+			error =
+				e instanceof DOMException && e.name === 'NotAllowedError'
+					? '浏览器没有允许使用麦克风，点地址栏左侧的图标打开权限'
+					: '找不到可用的麦克风';
+		}
+	}
+	void init();
+
+	async function setMic(id: string) {
+		prefs.micId = id;
+		savePrefs();
+		await voice.mic?.useDevice(id, prefs.noiseSuppression);
+	}
+
+	async function setSpeaker(id: string) {
+		prefs.speakerId = id;
+		savePrefs();
+		await voice.setSpeaker(id);
+	}
+
+	function setMode(m: string) {
+		if (!m) return;
+		prefs.mode = m as SpeakMode;
+		savePrefs();
+		voice.mic?.set({ mode: prefs.mode });
+	}
+
+	function setThreshold(v: number) {
+		prefs.threshold = v;
+		savePrefs();
+		voice.mic?.set({ threshold: v });
+	}
+
+	let capturingKey = $state(false);
+	function captureKey(e: KeyboardEvent) {
+		if (!capturingKey) return;
+		e.preventDefault();
+		if (e.code !== 'Escape') {
+			prefs.pttKey = e.code;
+			savePrefs();
+		}
+		capturingKey = false;
+	}
+
+	// 录 3 秒再回放：录的是门限之后的声音，也就是别人实际听到的
+	function test() {
+		if (recState !== 'idle') {
+			player?.pause();
+			recState = 'idle';
+			return;
+		}
+		const mic = voice.mic;
+		if (!mic) return;
+		const rec = new MediaRecorder(new MediaStream([mic.track]));
+		const chunks: Blob[] = [];
+		rec.ondataavailable = (e) => chunks.push(e.data);
+		rec.onstop = () => {
+			if (recState !== 'rec') return;
+			player = new Audio(URL.createObjectURL(new Blob(chunks, { type: rec.mimeType })));
+			if (prefs.speakerId) void player.setSinkId?.(prefs.speakerId);
+			player.onended = () => (recState = 'idle');
+			recState = 'play';
+			void player.play();
+		};
+		rec.start();
+		recState = 'rec';
+		setTimeout(() => rec.state === 'recording' && rec.stop(), 3000);
+	}
+
+	onDestroy(() => player?.pause());
+</script>
+
+<svelte:window onkeydown={captureKey} />
+
+<div class="mx-auto flex w-full max-w-[420px] flex-col gap-6 p-6">
+	{#if error}
+		<p class="text-text-2">{error}</p>
+	{:else}
+		<div class="grid gap-2">
+			<Label>麦克风</Label>
+			<Select.Root type="single" value={prefs.micId} onValueChange={setMic} disabled={!ready}>
+				<Select.Trigger class="w-full">{label(inputs, prefs.micId)}</Select.Trigger>
+				<Select.Content>
+					{#each inputs as d (d.deviceId)}
+						<Select.Item value={d.deviceId}>{d.label || '麦克风'}</Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
+		</div>
+
+		{#if outputs.length}
+			<div class="grid gap-2">
+				<Label>扬声器</Label>
+				<Select.Root type="single" value={prefs.speakerId} onValueChange={setSpeaker}>
+					<Select.Trigger class="w-full">{label(outputs, prefs.speakerId)}</Select.Trigger>
+					<Select.Content>
+						{#each outputs as d (d.deviceId)}
+							<Select.Item value={d.deviceId}>{d.label || '扬声器'}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</div>
+		{/if}
+
+		<div class="grid gap-3">
+			<div class="flex items-center justify-between">
+				<Label>发言方式</Label>
+				<ToggleGroup.Root
+					type="single"
+					variant="outline"
+					size="sm"
+					value={prefs.mode}
+					onValueChange={setMode}
+				>
+					{#each modes as m (m.value)}
+						<ToggleGroup.Item value={m.value} class="px-3">{m.label}</ToggleGroup.Item>
+					{/each}
+				</ToggleGroup.Root>
+			</div>
+
+			<!-- 电平条：竖线是门限，绿色表示此刻会被发出去 -->
+			<div
+				class="relative h-2 overflow-hidden rounded-full bg-bg-3"
+				{@attach level(() => voice.mic?.level ?? 0)}
+			>
+				<div
+					class="h-full origin-left bg-text-3 data-[open]:bg-speak"
+					style="transform: scaleX(var(--lvl, 0))"
+					{@attach flag('data-open', () => !!voice.mic?.open)}
+				></div>
+				{#if prefs.mode === 'vad'}
+					<span class="absolute inset-y-0 w-0.5 bg-text-1" style:left="{prefs.threshold * 100}%"
+					></span>
+				{/if}
+			</div>
+
+			{#if prefs.mode === 'vad'}
+				<Slider
+					type="single"
+					min={0.05}
+					max={0.95}
+					step={0.01}
+					value={prefs.threshold}
+					onValueChange={setThreshold}
+					aria-label="灵敏度"
+				/>
+			{:else if prefs.mode === 'ptt'}
+				<button
+					class="h-9 rounded-md border border-line text-[13px] text-text-2 hover:bg-bg-3 hover:text-text-1"
+					onclick={() => (capturingKey = true)}
+				>
+					{capturingKey ? '按下新的按键…' : `按住 ${keyName} 说话`}
+				</button>
+			{/if}
+		</div>
+
+		<button
+			class="flex h-9 items-center justify-center gap-2 rounded-md bg-bg-3 text-[13px] hover:bg-line-strong disabled:opacity-40"
+			disabled={!ready}
+			onclick={test}
+		>
+			{#if recState === 'idle'}
+				<Play class="size-4" /> 录 3 秒听听
+			{:else if recState === 'rec'}
+				<span class="size-2 animate-pulse rounded-full bg-danger"></span> 正在录音
+			{:else}
+				<Square class="size-3.5" /> 正在回放
+			{/if}
+		</button>
+	{/if}
+</div>

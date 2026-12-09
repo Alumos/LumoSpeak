@@ -8,7 +8,8 @@
 		busy = false,
 		error = '',
 		action,
-		children
+		children,
+		footer
 	}: {
 		title: string;
 		submit: () => void;
@@ -16,6 +17,7 @@
 		error?: string;
 		action: string;
 		children: Snippet;
+		footer?: Snippet;
 	} = $props();
 </script>
 
@@ -40,5 +42,6 @@
 		{#if error}
 			<p class="text-[13px] text-danger" role="alert">{error}</p>
 		{/if}
+		{@render footer?.()}
 	</form>
 </main>

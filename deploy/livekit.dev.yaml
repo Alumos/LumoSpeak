@@ -1,0 +1,14 @@
+# 开发环境（compose.dev.yaml）使用。密钥由 lumo-server 首次启动时写入 devdata 卷，经 --key-file 传入。
+port: 7880
+rtc:
+  udp_port: 7881
+  tcp_port: 0
+  use_external_ip: false
+turn:
+  enabled: false
+webhook:
+  api_key: lumo
+  urls:
+    - http://lumo-server:7881/api/hooks/livekit
+logging:
+  level: info

@@ -1,0 +1,223 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/oklog/ulid/v2"
+
+	"lumospeak/server/internal/httpx"
+	"lumospeak/server/internal/ratelimit"
+	"lumospeak/server/internal/store/db"
+)
+
+// Hooks 让 auth 在账号创建后通知其他模块（如建默认社区、加入社区），避免包之间循环依赖。
+type Hooks struct {
+	OwnerCreated func(ctx context.Context, userID string) error
+	UserJoined   func(ctx context.Context, userID string) error
+}
+
+// RegistrationMode 返回 invite（默认）| open | closed。
+func (s *Service) RegistrationMode(ctx context.Context) string {
+	v, err := s.St.Q.GetSetting(ctx, "registration_mode")
+	if err != nil || (v != "open" && v != "closed") {
+		return "invite"
+	}
+	return v
+}
+
+type registerReq struct {
+	Username    string `json:"username"`
+	DisplayName string `json:"display_name"`
+	Password    string `json:"password"`
+	Invite      string `json:"invite"`
+}
+
+func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
+	var req registerReq
+	if !httpx.Decode(w, r, &req) {
+		return
+	}
+	s.regOnce.Do(func() { s.regByIP = ratelimit.New(5, time.Hour) }) // docs/04 §6
+	if ok, _ := s.regByIP.Allow(s.IP.Get(r)); !ok {
+		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "注册太频繁了，过一会儿再试")
+		return
+	}
+	ctx := r.Context()
+	mode := s.RegistrationMode(ctx)
+	if mode == "closed" {
+		httpx.Error(w, http.StatusForbidden, "registration_closed", "站点暂时不开放注册，找站长要账号吧")
+		return
+	}
+	acc := setupReq{Username: req.Username, DisplayName: req.DisplayName, Password: req.Password}
+	if code, msg := validateAccount(&acc); code != "" {
+		httpx.Error(w, http.StatusBadRequest, code, msg)
+		return
+	}
+	invite := NormalizeInvite(req.Invite)
+	if mode == "invite" && invite == "" {
+		httpx.Error(w, http.StatusBadRequest, "invite_required", "需要邀请码，找站长或朋友要一个")
+		return
+	}
+
+	now := s.now().UnixMilli()
+	uid := ulid.Make().String()
+	tx, err := s.St.DB.BeginTx(ctx, nil)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	defer tx.Rollback()
+	q := s.St.Q.WithTx(tx)
+	if invite != "" {
+		n, err := q.UseInvite(ctx, db.UseInviteParams{Code: invite, ExpiresAt: sql.NullInt64{Int64: now, Valid: true}})
+		if err != nil {
+			internal(w, err)
+			return
+		}
+		if n != 1 {
+			httpx.Error(w, http.StatusBadRequest, "bad_invite", "邀请码无效、过期或已经用完了")
+			return
+		}
+	}
+	if err := q.CreateUser(ctx, db.CreateUserParams{
+		ID: uid, Username: acc.Username, DisplayName: acc.DisplayName,
+		PwHash: HashPassword(acc.Password), SiteRole: "member", CreatedAt: now,
+	}); err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			httpx.Error(w, http.StatusConflict, "username_taken", "这个用户名被占用了，换一个")
+			return
+		}
+		internal(w, err)
+		return
+	}
+	if invite != "" {
+		if err := q.RecordInviteUse(ctx, db.RecordInviteUseParams{Code: invite, UserID: uid, UsedAt: now}); err != nil {
+			internal(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		internal(w, err)
+		return
+	}
+	if s.Hooks.UserJoined != nil {
+		if err := s.Hooks.UserJoined(ctx, uid); err != nil {
+			internal(w, err)
+			return
+		}
+	}
+	if err := s.startSession(w, r, uid); err != nil {
+		internal(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// 邀请码字符集排除易混字符 0 O 1 I L。
+const inviteAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+
+func newInviteCode() string {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	for i := range b {
+		b[i] = inviteAlphabet[int(b[i])%len(inviteAlphabet)]
+	}
+	return string(b)
+}
+
+// NormalizeInvite 去掉空格和横线并转为大写，输入时不区分大小写。
+func NormalizeInvite(s string) string {
+	return strings.ToUpper(strings.NewReplacer(" ", "", "-", "").Replace(strings.TrimSpace(s)))
+}
+
+func requireAdmin(next http.Handler) http.Handler {
+	return Require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u := CurrentUser(r.Context()); u.Role != "owner" && u.Role != "admin" {
+			httpx.Error(w, http.StatusForbidden, "forbidden", "只有站长和管理员可以这样做")
+			return
+		}
+		next.ServeHTTP(w, r)
+	}))
+}
+
+type inviteDTO struct {
+	Code      string `json:"code"`
+	MaxUses   *int64 `json:"max_uses"`
+	UsedCount int64  `json:"used_count"`
+	ExpiresAt *int64 `json:"expires_at"`
+	Revoked   bool   `json:"revoked"`
+	CreatedAt int64  `json:"created_at"`
+	CreatedBy string `json:"created_by"`
+}
+
+func nullable(v sql.NullInt64) *int64 {
+	if !v.Valid {
+		return nil
+	}
+	return &v.Int64
+}
+
+func (s *Service) handleListInvites(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.St.Q.ListInvites(r.Context())
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	out := make([]inviteDTO, 0, len(rows))
+	for _, x := range rows {
+		out = append(out, inviteDTO{Code: x.Code, MaxUses: nullable(x.MaxUses), UsedCount: x.UsedCount,
+			ExpiresAt: nullable(x.ExpiresAt), Revoked: x.RevokedAt.Valid, CreatedAt: x.CreatedAt, CreatedBy: x.CreatedByName})
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}
+
+type createInviteReq struct {
+	MaxUses      int64 `json:"max_uses"`      // 0 = 不限
+	ExpiresHours int64 `json:"expires_hours"` // 0 = 不过期
+}
+
+func (s *Service) handleCreateInvite(w http.ResponseWriter, r *http.Request) {
+	var req createInviteReq
+	if !httpx.Decode(w, r, &req) {
+		return
+	}
+	if req.MaxUses < 0 || req.MaxUses > 1000 || req.ExpiresHours < 0 || req.ExpiresHours > 24*365 {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "使用次数 0–1000，有效期 0–8760 小时")
+		return
+	}
+	now := s.now()
+	p := db.CreateInviteParams{Code: newInviteCode(), CreatedBy: CurrentUser(r.Context()).ID, CreatedAt: now.UnixMilli()}
+	if req.MaxUses > 0 {
+		p.MaxUses = sql.NullInt64{Int64: req.MaxUses, Valid: true}
+	}
+	if req.ExpiresHours > 0 {
+		p.ExpiresAt = sql.NullInt64{Int64: now.Add(time.Duration(req.ExpiresHours) * time.Hour).UnixMilli(), Valid: true}
+	}
+	if err := s.St.Q.CreateInvite(r.Context(), p); err != nil {
+		internal(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, inviteDTO{Code: p.Code, MaxUses: nullable(p.MaxUses), ExpiresAt: nullable(p.ExpiresAt), CreatedAt: p.CreatedAt})
+}
+
+func (s *Service) handleRevokeInvite(w http.ResponseWriter, r *http.Request) {
+	n, err := s.St.Q.RevokeInvite(r.Context(), db.RevokeInviteParams{
+		RevokedAt: sql.NullInt64{Int64: s.now().UnixMilli(), Valid: true}, Code: NormalizeInvite(r.PathValue("code")),
+	})
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	if n == 0 {
+		httpx.Error(w, http.StatusNotFound, "not_found", "邀请码不存在或已经作废")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

@@ -45,6 +45,10 @@ type Service struct {
 	limOnce sync.Once
 	byIP    *ratelimit.Limiter
 	byName  *ratelimit.Limiter
+	regOnce sync.Once
+	regByIP *ratelimit.Limiter
+
+	Hooks Hooks
 }
 
 // 用户名不存在时也做一次同成本的哈希校验，避免通过响应时间判断用户名是否存在。
@@ -73,6 +77,10 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/setup", s.CSRF(http.HandlerFunc(s.handleSetup)))
 	mux.Handle("POST /api/auth/login", s.CSRF(http.HandlerFunc(s.handleLogin)))
 	mux.Handle("POST /api/auth/logout", s.CSRF(http.HandlerFunc(s.handleLogout)))
+	mux.Handle("POST /api/auth/register", s.CSRF(http.HandlerFunc(s.handleRegister)))
+	mux.Handle("GET /api/invites", requireAdmin(http.HandlerFunc(s.handleListInvites)))
+	mux.Handle("POST /api/invites", s.CSRF(requireAdmin(http.HandlerFunc(s.handleCreateInvite))))
+	mux.Handle("DELETE /api/invites/{code}", s.CSRF(requireAdmin(http.HandlerFunc(s.handleRevokeInvite))))
 }
 
 // Middleware 解析会话 Cookie，把当前用户放进 context。
@@ -108,6 +116,7 @@ type sessionResp struct {
 	User          *User  `json:"user,omitempty"`
 	CSRF          string `json:"csrf"`
 	SetupRequired bool   `json:"setup_required"`
+	Registration  string `json:"registration"` // invite | open | closed
 }
 
 func (s *Service) handleSession(w http.ResponseWriter, r *http.Request) {
@@ -128,6 +137,7 @@ func (s *Service) handleSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp.SetupRequired = n == 0
+	resp.Registration = s.RegistrationMode(r.Context())
 	httpx.JSON(w, http.StatusOK, resp)
 }
 
@@ -175,6 +185,12 @@ func (s *Service) handleSetup(w http.ResponseWriter, r *http.Request) {
 	}); err != nil {
 		internal(w, err)
 		return
+	}
+	if s.Hooks.OwnerCreated != nil {
+		if err := s.Hooks.OwnerCreated(ctx, u.ID); err != nil {
+			internal(w, err)
+			return
+		}
 	}
 	if err := bootstrap.RemoveSetupToken(s.DataDir); err != nil {
 		slog.Warn("remove setup token", "err", err)
@@ -319,4 +335,15 @@ func hashToken(t string) string {
 func internal(w http.ResponseWriter, err error) {
 	slog.Error("internal error", "err", err)
 	httpx.Error(w, http.StatusInternalServerError, "internal", "服务器出了点问题，稍后再试")
+}
+
+// Require 拒绝未登录的请求（需放在 Middleware 之后）。
+func Require(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if CurrentUser(r.Context()) == nil {
+			httpx.Error(w, http.StatusUnauthorized, "unauthorized", "登录已过期，重新登录一下")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

@@ -79,9 +79,12 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/session` | 当前身份（成员 / 访客 / 匿名）、csrf，以及 `setup_required`（站点是否还没有站长） |
+| GET | `/session` | 当前身份（成员 / 访客 / 匿名）、csrf、`setup_required`（站点是否还没有站长）、`registration`（`invite` 默认 / `open` / `closed`，来自 settings 表的 `registration_mode`） |
 | POST | `/setup` | `{token, username, display_name?, password}`：用初始化令牌创建站长并登录；已有站长时返回 409 |
-| POST | `/auth/register` | `{username, display_name, password, invite?}` |
+| POST | `/auth/register` | `{username, display_name, password, invite?}`：邀请码不区分大小写、忽略空格和横线，使用次数在同一事务里原子扣减；注册后自动加入站点上的所有社区 |
+| GET | `/invites` | 邀请码列表（站长和管理员） |
+| POST | `/invites` | `{max_uses, expires_hours}`（0 = 不限）→ `{code, ...}`，8 位，不含 0 O 1 I L |
+| DELETE | `/invites/{code}` | 作废邀请码 |
 | POST | `/auth/login` | `{username, password}` |
 | POST | `/auth/logout` | 注销当前会话 |
 | GET | `/me/sessions` · DELETE `/me/sessions/{id}` | 设备与会话 |
@@ -95,7 +98,7 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | POST | `/spaces` · PATCH/DELETE `/spaces/{id}` | |
 | GET | `/spaces/{id}/channels` | 频道树，附带每个语音频道的在线成员快照 |
 | POST | `/spaces/{id}/channels` · PATCH/DELETE `/channels/{id}` | |
-| POST | `/channels/{id}/rtc-token` | 获取进入语音频道的 LiveKit 令牌 |
+| POST | `/channels/{id}/rtc-token` | → `{token, room, identity, voice_quality}`。房间名 `ch_<channel_id>`，身份 `u:<user_id>`，令牌 10 分钟有效，可发布 microphone / screen_share / screen_share_audio；频道满员时 409 `channel_full` |
 | GET | `/channels/{id}/messages?before=<id>&limit=50` | 历史消息 |
 | POST | `/channels/{id}/messages` | 发送消息 |
 
@@ -135,13 +138,14 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 
 | t | d | 说明 |
 | --- | --- | --- |
-| `hello` | `{me, spaces}` | 连接建立 |
-| `voice.state` | `{room, participants:[{identity,name,avatar,muted}]}` | 频道树中的在线成员（来自 webhook） |
+| `hello` | `{user_id}` | 连接建立 |
+| `voice.state` | `{room, space_id, channel_id, participants:[{identity,name,avatar,kind}]}` | 频道树中的在线成员（来自 webhook；`sub` 时先推一次全部语音频道的快照）。闭麦状态只在房间内经 LiveKit 事件获得 |
 | `msg.new` / `msg.edit` / `msg.del` | 消息 | |
 | `reaction` | `{message_id, emoji, author_id, on}` | |
 | `channel.update` | 频道变化 | |
 | `bot.state` | `{room, now, queue, paused, volume}` | 播放状态 |
 | `kicked` | `{room, reason}` | 被移出 |
+| `pong` | `{}` | 回应 `ping` |
 
 ### 客户端 → 服务端
 

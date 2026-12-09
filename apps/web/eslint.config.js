@@ -41,7 +41,18 @@ export default defineConfig(
 		files: ['src/lib/components/ui/**'],
 		rules: {
 			'@typescript-eslint/no-unsafe-assignment': 'off',
+			'@typescript-eslint/no-unsafe-argument': 'off',
+			'@typescript-eslint/no-unsafe-call': 'off',
+			'@typescript-eslint/no-unsafe-member-access': 'off',
+			'@typescript-eslint/no-unsafe-return': 'off',
+			'@typescript-eslint/no-redundant-type-constituents': 'off',
 			'svelte/no-navigation-without-resolve': 'off'
 		}
+	},
+	{
+		// AudioWorklet 运行在独立的全局作用域，没有可用的类型声明。
+		files: ['src/lib/audio/gate-worklet.js'],
+		languageOptions: { parserOptions: { project: false, projectService: false, program: null } },
+		rules: { ...ts.configs.disableTypeChecked.rules, '@typescript-eslint/ban-ts-comment': 'off' }
 	}
 );
