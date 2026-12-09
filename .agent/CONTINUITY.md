@@ -56,6 +56,7 @@
 - 2026-12-09T14:12Z [TOOL] Go 测试里 ts.Client() 每次返回同一实例，多个测试客户端需各自复制 http.Client 再设置 Jar，否则 cookie 串号。
 - 2026-12-09T14:12Z [TOOL] ego-browser 的 Page.addScriptToEvaluateOnNewDocument 只在当次脚本的 CDP 会话内有效，下一次脚本 reload 后失效 → 页面调用真实 getUserMedia 弹出麦克风权限框，任务空间交由用户控制（id 3）。应在同一次脚本内、点击前用 evaluate 覆盖。
 - 2026-12-09T14:12Z [TOOL] 窄于 960px 时原布局隐藏整个频道栏导致无法进房（ego-lite 窗口约 906px 暴露）；已改三档断点。
+- 2026-12-09T14:25Z [TOOL] 用户允许麦克风后重试进房：信令成功、ICE 失败（客户端报 could not establish pc connection，LiveKit SIGNAL_SOURCE_CLOSE）。原因：本机 LiveKit 限定 127.0.0.1/lo0，Chromium 不使用回环地址建立 WebRTC 媒体连接。浏览器内实际通话需在 VPS 或经用户同意的本地方案上验证。M1 提交 07dc3b1 CI 全绿。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。

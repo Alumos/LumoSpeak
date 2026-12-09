@@ -8,7 +8,7 @@ import {
 	type Participant,
 	type RemoteTrack
 } from 'livekit-client';
-import { api } from '#lib/api/client.js';
+import { api, ApiError } from '#lib/api/client.js';
 import { MicGraph } from '#lib/audio/mic.js';
 import { prefs } from '#lib/audio/prefs.svelte.js';
 
@@ -118,9 +118,8 @@ class VoiceSession {
 			this.statsTimer = setInterval(() => void this.pollStats(), 2000);
 		} catch (e) {
 			if (seq !== this.joinSeq) return;
-			this.error = e instanceof Error ? e.message : '进不去语音，稍后再试';
 			await this.leave();
-			this.error ||= '进不去语音，稍后再试';
+			this.error = joinError(e);
 		}
 	}
 
@@ -260,6 +259,16 @@ class VoiceSession {
 		this.rtt = rtt === null ? null : Math.round(rtt);
 		this.loss = Math.round(loss * 10) / 10;
 	}
+}
+
+// 接口错误自带中文提示；livekit-client 的英文错误换成能照着排查的说法
+function joinError(e: unknown): string {
+	if (e instanceof ApiError) return e.message;
+	if (e instanceof DOMException && e.name === 'NotAllowedError') return '浏览器没有允许使用麦克风';
+	if (e instanceof Error && /pc connection|ice|transport/i.test(e.message)) {
+		return '语音连不上：服务器的 UDP 7881 端口可能没放行';
+	}
+	return '进不去语音，稍后再试';
 }
 
 export const voice = new VoiceSession();
