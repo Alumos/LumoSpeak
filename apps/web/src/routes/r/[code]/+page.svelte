@@ -10,6 +10,7 @@
 	import IconButton from '#lib/components/shell/IconButton.svelte';
 	import ControlBar from '#lib/components/voice/ControlBar.svelte';
 	import DeviceCheck from '#lib/components/voice/DeviceCheck.svelte';
+	import NetworkBadge from '#lib/components/voice/NetworkBadge.svelte';
 	import Stage from '#lib/components/voice/Stage.svelte';
 	import UpgradeDialog from '#lib/components/voice/UpgradeDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -135,6 +136,7 @@
 				<Copy class="size-3.5" />
 			</button>
 			<span class="flex-1"></span>
+			{#if inRoom}<NetworkBadge />{/if}
 			{#if mode === 'guest' && session.registration !== 'closed'}
 				<Button variant="ghost" size="sm" onclick={() => (upgrading = true)}>注册并保留</Button>
 			{/if}

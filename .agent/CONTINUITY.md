@@ -63,6 +63,7 @@
 - 2026-12-09T14:25Z [TOOL] 用户允许麦克风后重试进房：信令成功、ICE 失败（客户端报 could not establish pc connection，LiveKit SIGNAL_SOURCE_CLOSE）。原因：本机 LiveKit 限定 127.0.0.1/lo0，Chromium 不使用回环地址建立 WebRTC 媒体连接。浏览器内实际通话需在 VPS 或经用户同意的本地方案上验证。M1 提交 07dc3b1 CI 全绿。
 - 2026-12-09T14:45Z [TOOL] 对访客房间页 reload 会重新挂载试音页并调用真实 getUserMedia；合成麦克风覆盖必须在 reload 前用 Page.addScriptToEvaluateOnNewDocument（同一脚本内）注册，否则会弹权限框（space 4 再次交给用户）。RoomDialog 自动复制链接会写入用户系统剪贴板，测试中应避免。
 - 2026-12-09T14:58Z [TOOL] 用户处理权限框后补完 M2 浏览器验证：成员房间页（返回/口令/关闭）、关闭后访客刷新见“房间不存在或已经关闭”、登录页双卡片与房间号校验均正常。“toast 被对话框遮罩盖住”为误判：先前截图拍在淡入动画中；实测 toast 在遮罩之上且清晰。注意 bits-ui 模态打开时 body pointer-events:none，elementFromPoint 不能用来判断视觉层级。localhost 与 [::1] 两个来源麦克风权限均已允许。
+- 2026-12-09T15:10Z [TOOL] M3a 完成：lib/audio/volumes.svelte.ts（本地音量/静音，localStorage，LRU 200）、PeerMenu（ContextMenu + Slider）、NetworkBadge（Popover，统计来自发布轨 sender stats + 订阅轨 inbound-rtp 字节差）、Stage 重连变灰；Room 开启 webAudioMix。前端检查全绿、vitest 7/7；需同房他人和媒体连通的交互本机无法验证（ICE 回环限制），留到 VPS。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。

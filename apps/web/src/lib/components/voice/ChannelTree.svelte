@@ -2,6 +2,7 @@
 	import { MicOff, UserPlus, Volume2 } from '@lucide/svelte';
 	import type { Channel } from '#lib/api/types.js';
 	import Avatar from './Avatar.svelte';
+	import PeerMenu from './PeerMenu.svelte';
 	import { spaces } from '#lib/stores/spaces.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
 	import { level } from '#lib/audio/level.js';
@@ -45,20 +46,26 @@
 			{#if people.length}
 				<ul class="mb-1 flex flex-col">
 					{#each people as m (m.identity)}
-						<li class="flex h-7 items-center gap-2 pr-2 pl-8 text-[13px] text-text-2">
-							<span
-								class="rounded-full ring-0 ring-speak transition-[box-shadow] duration-75 data-[speaking]:ring-2"
-								{@attach level(() =>
-									here ? voice.levelOf(m.identity, m.identity === voice.selfId) : 0
-								)}
-							>
-								<Avatar name={m.name} class="size-5 text-[10px]" />
-							</span>
-							<span class="flex-1 truncate">{m.name}</span>
-							{#if here && mutedIn(m.identity)}
-								<MicOff class="size-3.5 text-danger" />
-							{/if}
-						</li>
+						<PeerMenu
+							identity={m.identity}
+							name={m.name}
+							enabled={here && m.identity !== voice.selfId}
+						>
+							<li class="flex h-7 items-center gap-2 pr-2 pl-8 text-[13px] text-text-2">
+								<span
+									class="rounded-full ring-0 ring-speak transition-[box-shadow] duration-75 data-[speaking]:ring-2"
+									{@attach level(() =>
+										here ? voice.levelOf(m.identity, m.identity === voice.selfId) : 0
+									)}
+								>
+									<Avatar name={m.name} class="size-5 text-[10px]" />
+								</span>
+								<span class="flex-1 truncate">{m.name}</span>
+								{#if here && mutedIn(m.identity)}
+									<MicOff class="size-3.5 text-danger" />
+								{/if}
+							</li>
+						</PeerMenu>
 					{/each}
 				</ul>
 			{/if}

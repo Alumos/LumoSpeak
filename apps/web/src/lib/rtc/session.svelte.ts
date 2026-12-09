@@ -12,6 +12,7 @@ import {
 import { api, ApiError } from '#lib/api/client.js';
 import { MicGraph } from '#lib/audio/mic.js';
 import { prefs } from '#lib/audio/prefs.svelte.js';
+import { setVolume, volumeOf } from '#lib/audio/volumes.svelte.js';
 
 export interface Peer {
 	identity: string;
@@ -22,6 +23,24 @@ export interface Peer {
 }
 
 type Phase = 'idle' | 'connecting' | 'connected' | 'reconnecting';
+
+export interface NetStats {
+	rtt: number | null; // ms
+	loss: number; // %
+	jitter: number | null; // ms
+	sendKbps: number;
+	recvKbps: number;
+	transport: string; // UDP / TCP / TURN
+}
+
+const emptyNet = (): NetStats => ({
+	rtt: null,
+	loss: 0,
+	jitter: null,
+	sendKbps: 0,
+	recvKbps: 0,
+	transport: ''
+});
 
 interface RtcToken {
 	token: string;
@@ -56,8 +75,9 @@ class VoiceSession {
 	peers = $state<Peer[]>([]);
 	micMuted = $state(false);
 	deafened = $state(false);
-	rtt = $state<number | null>(null);
-	loss = $state(0);
+	net = $state<NetStats>(emptyNet());
+	rtt = $derived(this.net.rtt);
+	loss = $derived(this.net.loss);
 	error = $state('');
 
 	mic: MicGraph | null = null;
@@ -105,6 +125,7 @@ class VoiceSession {
 			const room = new Room({
 				adaptiveStream: false,
 				dynacast: false,
+				webAudioMix: true, // 用 GainNode 播放远端声音，单人音量才能超过 100%
 				disconnectOnPageLeave: true
 			});
 			this.room = room;
@@ -147,8 +168,8 @@ class VoiceSession {
 		this.channelId = null;
 		this.peers = [];
 		this.roomName = '';
-		this.rtt = null;
-		this.loss = 0;
+		this.net = emptyNet();
+		this.lastBytes = null;
 	}
 
 	async toggleMic() {
@@ -202,8 +223,17 @@ class VoiceSession {
 		this.refresh();
 	}
 
+	/** 调整某人在本地的音量（0–2）或本地静音，只影响自己听到的。 */
+	setPeerVolume(identity: string, patch: { v?: number; muted?: boolean }) {
+		setVolume(identity, patch);
+		this.applyVolumes();
+	}
+
 	private applyVolumes() {
-		this.room?.remoteParticipants.forEach((p) => p.setVolume(this.deafened ? 0 : 1));
+		this.room?.remoteParticipants.forEach((p) => {
+			const pv = volumeOf(p.identity);
+			p.setVolume(this.deafened || pv.muted ? 0 : pv.v);
+		});
 	}
 
 	private wire(room: Room) {
@@ -221,7 +251,8 @@ class VoiceSession {
 				if (track.kind !== Track.Kind.Audio) return;
 				const el = track.attach();
 				this.box().append(el);
-				if (this.deafened) participant.setVolume(0);
+				const pv = volumeOf(participant.identity);
+				participant.setVolume(this.deafened || pv.muted ? 0 : pv.v);
 				refresh();
 			})
 			.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
@@ -261,26 +292,66 @@ class VoiceSession {
 		this.peers = list;
 	}
 
+	private lastBytes: { at: number; sent: number; recv: number } | null = null;
+
 	private async pollStats() {
+		const room = this.room;
 		const report = await this.pub?.track?.getRTCStatsReport();
-		if (!report) return;
 		let rtt: number | null = null;
 		let loss = 0;
-		report.forEach((s: Record<string, unknown>) => {
-			if (
-				s.type === 'candidate-pair' &&
-				s.nominated &&
-				typeof s.currentRoundTripTime === 'number'
-			) {
-				rtt = s.currentRoundTripTime * 1000;
+		let jitter: number | null = null;
+		let sent = 0;
+		let transport = '';
+		const cands: Record<string, Record<string, unknown>> = {};
+		let pairLocal = '';
+		report?.forEach((s: Record<string, unknown>) => {
+			if (s.type === 'local-candidate') cands[s.id as string] = s;
+			if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') {
+				if (typeof s.currentRoundTripTime === 'number') rtt = s.currentRoundTripTime * 1000;
+				pairLocal = s.localCandidateId as string;
 			}
 			if (s.type === 'remote-inbound-rtp') {
 				if (typeof s.fractionLost === 'number') loss = s.fractionLost * 100;
+				if (typeof s.jitter === 'number') jitter = s.jitter * 1000;
 				if (rtt === null && typeof s.roundTripTime === 'number') rtt = s.roundTripTime * 1000;
 			}
+			if (s.type === 'outbound-rtp' && typeof s.bytesSent === 'number') sent += s.bytesSent;
 		});
-		this.rtt = rtt === null ? null : Math.round(rtt);
-		this.loss = Math.round(loss * 10) / 10;
+		const local = cands[pairLocal];
+		if (local) {
+			transport =
+				local.candidateType === 'relay'
+					? 'TURN'
+					: (typeof local.protocol === 'string' ? local.protocol : 'udp').toUpperCase();
+		}
+		// 下行：把所有订阅的音轨收到的字节加起来
+		let recv = 0;
+		if (room) {
+			const tracks = [...room.remoteParticipants.values()].flatMap((p) =>
+				[...p.audioTrackPublications.values()].map((t) => t.audioTrack).filter((t) => !!t)
+			);
+			const reports = await Promise.all(tracks.map((t) => t.getRTCStatsReport()));
+			for (const r of reports) {
+				r?.forEach((s: Record<string, unknown>) => {
+					if (s.type === 'inbound-rtp' && typeof s.bytesReceived === 'number')
+						recv += s.bytesReceived;
+				});
+			}
+		}
+		if (this.room !== room) return;
+		const now = performance.now();
+		const prev = this.lastBytes;
+		this.lastBytes = { at: now, sent, recv };
+		const secs = prev ? (now - prev.at) / 1000 : 0;
+		const kbps = (d: number) => (secs > 0 && d >= 0 ? Math.round((d * 8) / 1000 / secs) : 0);
+		this.net = {
+			rtt: rtt === null ? null : Math.round(rtt),
+			loss: Math.round(loss * 10) / 10,
+			jitter: jitter === null ? null : Math.round(jitter),
+			sendKbps: prev ? kbps(sent - prev.sent) : 0,
+			recvKbps: prev ? kbps(recv - prev.recv) : 0,
+			transport
+		};
 	}
 }
 

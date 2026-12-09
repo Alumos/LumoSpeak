@@ -3,7 +3,7 @@
 	import { ChevronDown, Link, LogOut, Plus, Settings2 } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import IconButton from '#lib/components/shell/IconButton.svelte';
-	import SignalBars from '#lib/components/shell/SignalBars.svelte';
+	import NetworkBadge from '#lib/components/voice/NetworkBadge.svelte';
 	import Avatar from '#lib/components/voice/Avatar.svelte';
 	import ChannelTree from '#lib/components/voice/ChannelTree.svelte';
 	import ControlBar from '#lib/components/voice/ControlBar.svelte';
@@ -134,10 +134,10 @@
 			<div class="min-w-0 flex-1">
 				<div class="truncate text-[13px] font-medium">{me.display_name}</div>
 				<div class="flex items-center gap-1.5 text-[12px] text-text-3">
-					<SignalBars rtt={voice.phase === 'connected' ? voice.rtt : null} loss={voice.loss} />
+					<NetworkBadge />
 					{#if here && inRoom}
-						<span class="truncate" class:text-warn={voice.phase !== 'connected'}>
-							{voice.phase === 'connected' ? here.name : '连接中…'}
+						<span class="truncate" class:text-warn={voice.phase === 'connecting'}>
+							{voice.phase === 'connecting' ? '连接中…' : here.name}
 						</span>
 					{/if}
 				</div>
