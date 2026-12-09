@@ -30,20 +30,46 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.27"
-          cache-dependency-path: services/server/go.sum
+          cache-dependency-path: services/*/go.sum
       - run: make go-check
       - name: sqlc generated code is up to date
         run: cd services/server && go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 diff
 
+  bot-live:
+    # 音乐 Bot 连真的 LiveKit：检查发包速率、暂停、跳转、自动下一首和 attributes 状态
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache-dependency-path: services/*/go.sum
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: LiveKit (dev mode)
+        run: |
+          docker run -d --name livekit --network host livekit/livekit-server:v1.13.11 --dev --bind 0.0.0.0
+          printf 'devkey: secret\n' > "$RUNNER_TEMP/keys.yaml"
+          for i in $(seq 30); do curl -sf http://127.0.0.1:7880/ && break; sleep 1; done
+      - run: cd services/bot && go test -count=1 -run TestLive -v ./internal/dj
+        env:
+          LUMO_BOT_LIVE: ws://127.0.0.1:7880
+          LUMO_BOT_KEYS: ${{ runner.temp }}/keys.yaml
+      - if: failure()
+        run: docker logs livekit 2>&1 | tail -50
+
   image:
     # 只验证镜像能构建（单架构、不推送）；发布见 release.yml
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        file: [Dockerfile, Dockerfile.bot]
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
           context: .
+          file: ${{ matrix.file }}
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.file }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.file }}

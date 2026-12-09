@@ -1,3 +1,6 @@
 go 1.27
 
-use ./services/server
+use (
+	./services/bot
+	./services/server
+)

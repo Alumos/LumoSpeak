@@ -12,8 +12,9 @@ RUN pnpm build
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS go
 ARG TARGETOS TARGETARCH VERSION=dev
+# 镜像里只有 server 模块，不用仓库根的 go.work
+ENV GOWORK=off
 WORKDIR /src
-COPY go.work ./
 COPY services/server/go.mod services/server/go.sum services/server/
 RUN cd services/server && go mod download
 COPY services/server/ services/server/

@@ -1,0 +1,21 @@
+# lumospeak-bot 镜像：Go 静态编译 + debian slim 里的 ffmpeg（docs/05）。
+# 构建：docker build -f Dockerfile.bot -t lumospeak-bot .
+
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS go
+ARG TARGETOS TARGETARCH
+ENV GOWORK=off
+WORKDIR /src/services/bot
+COPY services/bot/go.mod services/bot/go.sum ./
+RUN go mod download
+COPY services/bot/ ./
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w" -o /out/lumo-bot ./cmd/lumo-bot
+
+FROM debian:stable-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=go /out/lumo-bot /usr/local/bin/lumo-bot
+# 以 root 启动只为读取 0600 的 /data/livekit-keys.yaml，读完立即降权到 nobody 再处理任何音源。
+ENV LUMO_DATA=/data MUSIC_DIR=/music BOT_ADDR=:8090
+EXPOSE 8090/tcp
+ENTRYPOINT ["/usr/local/bin/lumo-bot"]
