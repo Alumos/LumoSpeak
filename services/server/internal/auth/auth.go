@@ -29,7 +29,7 @@ const (
 	CookieSession = "lumo_s"
 	CookieCSRF    = "lumo_csrf"
 	HeaderCSRF    = "X-Lumo-CSRF"
-	sessionTTL    = 30 * 24 * time.Hour // M3 起改由 settings.session_ttl_days 决定
+	defaultTTL    = 30 * 24 * time.Hour
 	touchEvery    = time.Hour
 )
 
@@ -49,6 +49,17 @@ type Service struct {
 	regByIP *ratelimit.Limiter
 
 	Hooks Hooks
+	// SessionTTL 返回会话多久不用就过期（settings.session_ttl_days）；为空时 30 天。
+	SessionTTL func(context.Context) time.Duration
+}
+
+func (s *Service) ttl(ctx context.Context) time.Duration {
+	if s.SessionTTL != nil {
+		if d := s.SessionTTL(ctx); d > 0 {
+			return d
+		}
+	}
+	return defaultTTL
 }
 
 // 用户名不存在时也做一次同成本的哈希校验，避免通过响应时间判断用户名是否存在。
@@ -81,6 +92,10 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/invites", requireAdmin(http.HandlerFunc(s.handleListInvites)))
 	mux.Handle("POST /api/invites", s.CSRF(requireAdmin(http.HandlerFunc(s.handleCreateInvite))))
 	mux.Handle("DELETE /api/invites/{code}", s.CSRF(requireAdmin(http.HandlerFunc(s.handleRevokeInvite))))
+	mux.Handle("PATCH /api/me", s.CSRF(Require(http.HandlerFunc(s.handleUpdateMe))))
+	mux.Handle("POST /api/me/password", s.CSRF(Require(http.HandlerFunc(s.handleChangePassword))))
+	mux.Handle("GET /api/me/sessions", Require(http.HandlerFunc(s.handleListSessions)))
+	mux.Handle("DELETE /api/me/sessions/{id}", s.CSRF(Require(http.HandlerFunc(s.handleDeleteSession))))
 }
 
 // Middleware 解析会话 Cookie，把当前用户放进 context。
@@ -213,10 +228,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !httpx.Decode(w, r, &req) {
 		return
 	}
-	s.limOnce.Do(func() {
-		s.byIP = ratelimit.New(10, time.Minute)  // docs/04 §6：每个 IP 每分钟 10 次
-		s.byName = ratelimit.New(5, time.Minute) // 每个用户名每分钟 5 次
-	})
+	s.initLoginLimits()
 	name := strings.ToLower(strings.TrimSpace(req.Username))
 	okIP, _ := s.byIP.Allow(s.IP.Get(r))
 	okName, _ := s.byName.Allow(name)
@@ -244,6 +256,13 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Service) initLoginLimits() {
+	s.limOnce.Do(func() {
+		s.byIP = ratelimit.New(10, time.Minute)  // docs/04 §6：每个 IP 每分钟 10 次
+		s.byName = ratelimit.New(5, time.Minute) // 每个用户名每分钟 5 次
+	})
 }
 
 func (s *Service) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -278,6 +297,7 @@ func validateAccount(req *setupReq) (code, msg string) {
 func (s *Service) StartSession(w http.ResponseWriter, r *http.Request, userID string) error {
 	tok := bootstrap.RandomToken(32)
 	now := s.now()
+	ttl := s.ttl(r.Context())
 	ua := r.UserAgent()
 	if len(ua) > 256 {
 		ua = ua[:256]
@@ -285,13 +305,13 @@ func (s *Service) StartSession(w http.ResponseWriter, r *http.Request, userID st
 	err := s.St.Q.CreateSession(r.Context(), db.CreateSessionParams{
 		ID: ulid.Make().String(), UserID: userID, TokenHash: hashToken(tok),
 		Ua: ua, Ip: s.IP.Get(r),
-		CreatedAt: now.UnixMilli(), LastSeenAt: now.UnixMilli(), ExpiresAt: now.Add(sessionTTL).UnixMilli(),
+		CreatedAt: now.UnixMilli(), LastSeenAt: now.UnixMilli(), ExpiresAt: now.Add(ttl).UnixMilli(),
 	})
 	if err != nil {
 		return err
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: CookieSession, Value: tok, Path: "/", MaxAge: int(sessionTTL / time.Second),
+		Name: CookieSession, Value: tok, Path: "/", MaxAge: int(ttl / time.Second),
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	return nil
@@ -322,7 +342,7 @@ func (s *Service) userFromCookie(r *http.Request) *User {
 	// 滑动续期：最多每小时写一次库。
 	if now.Sub(time.UnixMilli(row.LastSeenAt)) > touchEvery {
 		_ = s.St.Q.TouchSession(ctx, db.TouchSessionParams{
-			LastSeenAt: now.UnixMilli(), ExpiresAt: now.Add(sessionTTL).UnixMilli(), ID: row.ID,
+			LastSeenAt: now.UnixMilli(), ExpiresAt: now.Add(s.ttl(ctx)).UnixMilli(), ID: row.ID,
 		})
 	}
 	return &User{ID: u.ID, Username: u.Username, DisplayName: u.DisplayName, AvatarURL: u.AvatarUrl, Role: u.SiteRole}

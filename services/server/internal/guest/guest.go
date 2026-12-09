@@ -23,6 +23,7 @@ import (
 	"lumospeak/server/internal/lk"
 	"lumospeak/server/internal/presence"
 	"lumospeak/server/internal/ratelimit"
+	"lumospeak/server/internal/settings"
 	"lumospeak/server/internal/space"
 	"lumospeak/server/internal/store"
 	"lumospeak/server/internal/store/db"
@@ -42,6 +43,7 @@ type Service struct {
 	Keys     lk.Keys
 	Rooms    *lk.RoomService
 	Presence *presence.Presence
+	Settings *settings.Service
 	Now      func() time.Time
 
 	once   sync.Once
@@ -49,6 +51,7 @@ type Service struct {
 	byCode *ratelimit.Limiter // 每个口令每分钟 20 次，防分布式爆破
 	lookup *ratelimit.Limiter // 公开查询口令：每个 IP 每分钟 30 次
 	fails  *ratelimit.Backoff // 连续输错后指数退避
+	anon   *ratelimit.Limiter // 匿名建房：每个 IP 每小时 3 次
 }
 
 // Perms 是访客在房间里能做的事。
@@ -74,6 +77,7 @@ func (s *Service) init() {
 		s.byCode = ratelimit.New(20, time.Minute)
 		s.lookup = ratelimit.New(30, time.Minute)
 		s.fails = ratelimit.NewBackoff(3, 30*time.Second, 15*time.Minute)
+		s.anon = ratelimit.New(3, time.Hour)
 	})
 }
 
@@ -82,7 +86,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	member := func(h http.HandlerFunc) http.Handler { return s.Auth.CSRF(auth.Require(h)) }
 	mux.HandleFunc("GET /api/join/{code}", s.handleInfo)
 	mux.Handle("POST /api/join/{code}/rtc-token", member(s.handleMemberToken))
-	mux.Handle("POST /api/rooms", member(s.handleCreateRoom))
+	mux.Handle("POST /api/rooms", s.Auth.CSRF(http.HandlerFunc(s.handleCreateRoom))) // 匿名建房开关打开时不要求登录
 	mux.Handle("POST /api/rooms/{room}/kick", member(s.handleKick))
 	mux.Handle("GET /api/channels/{id}/join-codes", auth.Require(http.HandlerFunc(s.handleListChannelCodes)))
 	mux.Handle("POST /api/channels/{id}/join-codes", member(s.handleCreateChannelCode))
@@ -263,9 +267,14 @@ func (req *codeReq) validate(maxTTL int64) *auth.Problem {
 // insertCode 生成不重复的口令并写库；room 为空时用 tmp_<code>。
 func (s *Service) insertCode(ctx context.Context, req codeReq, kind, channelID, room, createdBy string) (db.JoinCode, error) {
 	now := s.now()
-	perms, _ := json.Marshal(defaultPerms)
+	dp := defaultPerms
+	if s.Settings != nil {
+		g := s.Settings.Must(ctx).GuestPerms
+		dp.Speak, dp.Chat = g.Speak, g.Chat
+	}
+	perms, _ := json.Marshal(dp)
 	p := db.CreateJoinCodeParams{
-		TargetKind: kind, Title: req.Title, CreatedBy: sql.NullString{String: createdBy, Valid: true},
+		TargetKind: kind, Title: req.Title, CreatedBy: sql.NullString{String: createdBy, Valid: createdBy != ""},
 		MaxGuests: req.MaxGuests, GuestPerms: string(perms),
 		ExpiresAt: now.Add(time.Duration(req.TTLHours) * time.Hour).UnixMilli(), LastActiveAt: now.UnixMilli(), CreatedAt: now.UnixMilli(),
 	}
@@ -298,14 +307,33 @@ func (s *Service) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := auth.CurrentUser(r.Context())
-	if p := req.validate(7 * 24); p != nil {
+	maxTTL, createdBy := int64(7*24), ""
+	if u == nil {
+		// 未登录：需要站长打开"允许匿名创建临时房间"，并按 IP 限流
+		if s.Settings == nil || !s.Settings.Must(r.Context()).AnonTempRooms {
+			httpx.Error(w, http.StatusUnauthorized, "unauthorized", "登录后才能开房间")
+			return
+		}
+		s.init()
+		if ok, _ := s.anon.Allow(s.Auth.IP.Get(r)); !ok {
+			httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "开房间太频繁了，过一会儿再试")
+			return
+		}
+		maxTTL = 24
+	} else {
+		createdBy = u.ID
+	}
+	if p := req.validate(maxTTL); p != nil {
 		p.Write(w)
 		return
 	}
 	if req.Title == "" {
-		req.Title = u.DisplayName + " 的房间"
+		req.Title = "临时房间"
+		if u != nil {
+			req.Title = u.DisplayName + " 的房间"
+		}
 	}
-	jc, err := s.insertCode(r.Context(), req, "temp", "", "", u.ID)
+	jc, err := s.insertCode(r.Context(), req, "temp", "", "", createdBy)
 	if err != nil {
 		internal(w, err)
 		return

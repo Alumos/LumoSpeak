@@ -87,8 +87,11 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | DELETE | `/invites/{code}` | 作废邀请码 |
 | POST | `/auth/login` | `{username, password}` |
 | POST | `/auth/logout` | 注销当前会话 |
-| GET | `/me/sessions` · DELETE `/me/sessions/{id}` | 设备与会话 |
-| PATCH | `/me` | 修改显示名、头像、密码 |
+| GET | `/me/sessions` · DELETE `/me/sessions/{id}` | 登录设备列表 `[{id, ua, ip, created_at, last_seen_at, current}]`；可让某台设备下线 |
+| PATCH | `/me` | `{display_name}`（1–32 字）→ `{user}`。头像随 M4 媒体管线一起做 |
+| POST | `/me/password` | `{old_password, new_password}`：旧密码不对 401；与登录共用限流；成功后其他设备全部下线，当前设备保持登录 |
+
+会话 `session_ttl_days`（默认 30）天不用即过期，每次使用（最多每小时写一次库）顺延。
 
 ### 3.2 社区与频道
 
@@ -111,7 +114,7 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/rooms` | 成员创建临时房间 `{title?, password?, ttl_hours?, max_guests?}` → `{code, title, kind, needs_password, max_guests, expires_at}`。口令 6 位；密码 4–32 位或留空；有效期 1–168 小时（默认 24）；访客上限 0–50（0 为不限）；房间名默认"<显示名> 的房间"。访客权限暂固定为 `{"speak":true,"chat":true}` |
+| POST | `/rooms` | 站长打开 `anon_temp_rooms` 后未登录也能调用（按 IP 每小时 3 次，有效期最长 24 小时，默认标题"临时房间"，无创建者）。成员创建临时房间 `{title?, password?, ttl_hours?, max_guests?}` → `{code, title, kind, needs_password, max_guests, expires_at}`。口令 6 位；密码 4–32 位或留空；有效期 1–168 小时（默认 24）；访客上限 0–50（0 为不限）；房间名默认"<显示名> 的房间"。新口令的访客权限取自设置 `guest_default_perms`（默认可说话、可聊天） |
 | POST | `/channels/{id}/join-codes` | 为常驻频道生成访客口令（社区管理员或站点管理员）`{password?, ttl_hours?(≤720), max_guests?}`；`GET` 同路径列出有效口令 |
 | DELETE | `/join-codes/{code}` | 作废口令（创建者、社区管理员或站点管理员）：在线访客立即被移出；临时房间连同 LiveKit 房间一起关闭 |
 | GET | `/join/{code}` | 公开接口：`{code, title, kind, needs_password, member_count, expires_at, can_manage}`；口令不存在、过期、作废都返回同一个 404；每个 IP 每分钟 30 次 |
@@ -184,20 +187,22 @@ lumo-server 进程内的定时任务，不依赖外部 cron：
 | 任务 | 频率 | 内容 |
 | --- | --- | --- |
 | 临时房间 | 每分钟 | 有人在线时刷新 `last_active_at`；到期或连续空闲 `temp_room_idle_minutes`（默认 30）分钟即作废口令并关闭房间 |
-| 过期清理 | 每小时 | 删除过期的会话、访客、邀请码、房间口令、限流记录；销毁空闲超时的临时房间及其消息 |
-| 保留期清理 | 每小时 | 删除超过 `message_retention_days` 的消息（连同反应和附件）；删除超过 `image_retention_days` 的图片 |
-| 配额清理 | 每小时 | 媒体总量超过 `media_quota_mb` 时按时间从旧到新删除图片 |
-| 孤儿文件 | 每天 | 删除 `data/media` 中没有数据库记录的文件 |
-| 空间回收 | 每天 | `PRAGMA incremental_vacuum`（建库时开启 `auto_vacuum=INCREMENTAL`）、WAL checkpoint |
-| 备份 | 每天 | 在线备份到 `data/backups/`，只保留最近 `backup_keep` 份（默认 7；为 0 时不备份） |
+| 过期清理 | 每小时 | 删除过期的访客、房间口令（`guest.Janitor`）；`session_ttl_days` 天未用的会话、已作废/过期/用完的邀请码、一年以前的设置修改记录（`admin.Janitor`，进程启动时也执行一次） |
+| 保留期清理 | 每小时 | 删除超过 `message_retention_days`（默认 180，0 为永久）的消息，反应随之删除 |
+| 配额清理 | 每小时 | （M4 媒体管线）媒体总量超过 `media_quota_mb` 时按时间从旧到新删除图片 |
+| 孤儿文件 | 每天 | （M4）删除 `data/media` 中没有数据库记录的文件 |
+| 空间回收 | 每天 | `PRAGMA incremental_vacuum`。`auto_vacuum=INCREMENTAL` 只对新建的库生效，M0 之前建的库不受影响 |
+| 备份 | 每天 | `VACUUM INTO` 写到 `data/backups/lumo-<UTC 时间>.db`（先写 `.tmp` 再改名，权限 0600），只保留最近 `backup_keep` 份（默认 7）。为 0 时不再备份，也不删除已有的旧备份。进程启动时若最近 23 小时内没有备份，会立即补一份 |
 
 管理后台接口（站长、管理员）：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/admin/storage` | 各类数据的占用、条数、当前保留设置、磁盘剩余空间 |
-| POST | `/api/admin/storage/preview` | `{settings}` → 按新设置**预计删除**的条数和字节数（只计算，不删除） |
-| PATCH | `/api/admin/settings` | `{settings, confirm_token?}`；如果会删除数据，必须带上 preview 返回的 `confirm_token`，否则返回 409 |
+| GET | `/api/admin/settings` | 全部设置：`registration_mode`、`anon_temp_rooms`、`guest_default_perms`、`message_retention_days`、`temp_room_idle_minutes`、`session_ttl_days`、`backup_keep` |
+| GET | `/api/admin/storage` | `{settings, usage:{messages, sessions, guests, join_codes, invites, users, backups}, db_bytes, data_bytes, disk_free, disk_total}` |
+| POST | `/api/admin/storage/preview` | `{settings}`（可只给部分字段）→ `{messages, message_bytes, sessions, backups, backup_bytes, confirm_token?}`，只计算不删除；会删数据时才有 `confirm_token` |
+| PATCH | `/api/admin/settings` | `{settings, confirm_token?}`，没给的字段保持不变；会删除数据时必须带上 preview 返回的 `confirm_token`（HMAC 绑定这组新设置，进程重启后失效），否则 409 `confirm_required`；保存后立即清理一次，返回 `{settings, changes, cleaned}` |
+| GET | `/api/admin/notices` | `{disk_low}`：数据目录所在磁盘剩余不足 10% |
 | POST | `/api/admin/storage/cleanup` | 立即执行一次清理 |
 | GET | `/api/admin/settings/audit` | 设置修改记录 |
 

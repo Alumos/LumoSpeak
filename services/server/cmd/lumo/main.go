@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"lumospeak/server/internal/admin"
 	"lumospeak/server/internal/auth"
 	"lumospeak/server/internal/bootstrap"
 	"lumospeak/server/internal/chat"
@@ -22,6 +23,7 @@ import (
 	"lumospeak/server/internal/httpx"
 	"lumospeak/server/internal/lk"
 	"lumospeak/server/internal/presence"
+	"lumospeak/server/internal/settings"
 	"lumospeak/server/internal/space"
 	"lumospeak/server/internal/store"
 	"lumospeak/server/internal/webui"
@@ -171,13 +173,19 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 	}
 	go pres.Rebuild(ctx)
 
+	settingsSvc := &settings.Service{St: st}
 	authSvc := &auth.Service{
 		St: st, DataDir: cfg.DataDir,
 		IP:    httpx.ClientIP{Trusted: cfg.TrustedProxies, Header: cfg.ClientIPHeader},
 		Hooks: auth.Hooks{OwnerCreated: spaceSvc.CreateDefault, UserJoined: spaceSvc.JoinAll},
+		SessionTTL: func(ctx context.Context) time.Duration {
+			return time.Duration(settingsSvc.Must(ctx).SessionTTLDays) * 24 * time.Hour
+		},
 	}
+	adminSvc := &admin.Service{St: st, Auth: authSvc, Settings: settingsSvc, DataDir: cfg.DataDir, DBPath: cfg.Path("lumo.db")}
+	go adminSvc.Janitor(ctx)
 
-	guestSvc := &guest.Service{St: st, Auth: authSvc, Space: spaceSvc, Keys: keys, Rooms: rooms, Presence: pres}
+	guestSvc := &guest.Service{St: st, Auth: authSvc, Space: spaceSvc, Keys: keys, Rooms: rooms, Presence: pres, Settings: settingsSvc}
 	go guestSvc.Janitor(ctx)
 	chatSvc := &chat.Service{St: st, Auth: authSvc, Space: spaceSvc, Guests: guestSvc, Rooms: rooms, Hub: pres.Hub}
 
@@ -190,6 +198,7 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 	spaceSvc.Routes(api)
 	guestSvc.Routes(api)
 	chatSvc.Routes(api)
+	adminSvc.Routes(api)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "接口不存在")
 	})
