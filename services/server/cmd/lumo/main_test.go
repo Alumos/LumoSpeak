@@ -93,9 +93,10 @@ func TestM1Flow(t *testing.T) {
 	}
 	var chans []struct{ ID, Kind, Name, Room string }
 	owner.do("GET", "/api/spaces/"+spaces[0].ID+"/channels", nil, &chans)
-	if len(chans) != 2 || chans[0].Kind != "voice" || chans[0].Room != "ch_"+chans[0].ID {
+	if len(chans) != 3 || chans[0].Kind != "text" || chans[1].Kind != "voice" || chans[1].Room != "ch_"+chans[1].ID {
 		t.Fatalf("channels %+v", chans)
 	}
+	chans = chans[1:] // 只看语音频道
 
 	var inv struct{ Code string }
 	if code := owner.do("POST", "/api/invites", map[string]int{"max_uses": 1}, &inv); code != 200 || len(inv.Code) != 8 {
@@ -185,7 +186,7 @@ func TestM1Flow(t *testing.T) {
 		Participants []struct{ Identity string }
 	}
 	owner.do("GET", "/api/spaces/"+spaces[0].ID+"/channels", nil, &after)
-	if len(after[0].Participants) != 1 || after[0].Participants[0].Identity != rt.Identity {
+	if len(after[1].Participants) != 1 || after[1].Participants[0].Identity != rt.Identity {
 		t.Fatalf("channel snapshot %+v", after)
 	}
 }

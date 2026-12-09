@@ -3,6 +3,7 @@ package lk
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -78,4 +79,12 @@ func (s *RoomService) UpdateParticipant(ctx context.Context, room, identity, nam
 	var out struct{}
 	return s.call(ctx, "UpdateParticipant", VideoGrant{RoomAdmin: true, Room: room},
 		map[string]string{"room": room, "identity": identity, "name": name, "metadata": metadata}, &out)
+}
+
+// SendData 以服务器身份向房间里的所有人发送一条可靠的 data 消息。
+func (s *RoomService) SendData(ctx context.Context, room, topic string, data []byte) error {
+	var out struct{}
+	return s.call(ctx, "SendData", VideoGrant{RoomAdmin: true, Room: room}, map[string]any{
+		"room": room, "data": base64.StdEncoding.EncodeToString(data), "kind": "RELIABLE", "topic": topic,
+	}, &out)
 }

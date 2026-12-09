@@ -64,6 +64,8 @@
 - 2026-12-09T14:45Z [TOOL] 对访客房间页 reload 会重新挂载试音页并调用真实 getUserMedia；合成麦克风覆盖必须在 reload 前用 Page.addScriptToEvaluateOnNewDocument（同一脚本内）注册，否则会弹权限框（space 4 再次交给用户）。RoomDialog 自动复制链接会写入用户系统剪贴板，测试中应避免。
 - 2026-12-09T14:58Z [TOOL] 用户处理权限框后补完 M2 浏览器验证：成员房间页（返回/口令/关闭）、关闭后访客刷新见“房间不存在或已经关闭”、登录页双卡片与房间号校验均正常。“toast 被对话框遮罩盖住”为误判：先前截图拍在淡入动画中；实测 toast 在遮罩之上且清晰。注意 bits-ui 模态打开时 body pointer-events:none，elementFromPoint 不能用来判断视觉层级。localhost 与 [::1] 两个来源麦克风权限均已允许。
 - 2026-12-09T15:10Z [TOOL] M3a 完成：lib/audio/volumes.svelte.ts（本地音量/静音，localStorage，LRU 200）、PeerMenu（ContextMenu + Slider）、NetworkBadge（Popover，统计来自发布轨 sender stats + 订阅轨 inbound-rtp 字节差）、Stage 重连变灰；Room 开启 webAudioMix。前端检查全绿、vitest 7/7；需同房他人和媒体连通的交互本机无法验证（ICE 回环限制），留到 VPS。
+- 2026-12-09T15:05Z [TOOL] M3b 完成：迁移 00004（messages/reactions）、internal/chat（频道消息经 Hub.Send 推 /ws；房间消息经 RoomService.SendData topic=chat 推送，前端只收 participant 为空的 data）、前端 lib/chat（markdown.ts、conversation.svelte.ts）、ChatPanel/RoomChat/ChatToggle、频道树文字频道。go test（TestM3Chat）与 vitest 全绿；ego-lite 双用户验证了频道收发、渲染与转义、未读、@提醒、表情、删除。
+- 2026-12-09T15:05Z [TOOL] 本地开发库原先只有 lumo 和 tester_a；为测试往 .cache/devdata/lumo.db 插了一条一次性邀请码并注册 tester_b（密码在 .cache/devdata/test-accounts）。ego 脚本拿不到外部环境变量，密码用不加引号的 heredoc 在 shell 里展开。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。

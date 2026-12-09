@@ -173,6 +173,7 @@ func TestM2Guests(t *testing.T) {
 	owner.do("GET", "/api/spaces", nil, &spaces)
 	var chans []struct{ ID string }
 	owner.do("GET", "/api/spaces/"+spaces[0].ID+"/channels", nil, &chans)
+	chans = chans[1:] // 第一个是文字频道
 	var cc struct{ Code, Kind, Title string }
 	if code := owner.do("POST", "/api/channels/"+chans[0].ID+"/join-codes", map[string]any{"ttl_hours": 48}, &cc); code != 200 || cc.Kind != "channel" || cc.Title != "排位冲分" {
 		t.Fatalf("channel code %d %+v", code, cc)

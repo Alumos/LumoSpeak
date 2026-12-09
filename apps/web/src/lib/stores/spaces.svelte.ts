@@ -1,6 +1,7 @@
 import { api } from '#lib/api/client.js';
 import type { Channel, Space, VoiceState } from '#lib/api/types.js';
 import { connectWS, type WsMessage } from '#lib/api/ws.js';
+import { dispatchChat, type ChatEvent } from '#lib/chat/conversation.svelte.js';
 
 const LAST = 'lumo.space';
 
@@ -44,6 +45,10 @@ class Spaces {
 	}
 
 	private onMessage(m: WsMessage) {
+		if (m.t === 'msg.new' || m.t === 'msg.del' || m.t === 'reaction') {
+			dispatchChat(m as ChatEvent);
+			return;
+		}
 		if (m.t !== 'voice.state') return;
 		const vs = m.d as VoiceState;
 		if (vs.space_id !== this.currentId) return;

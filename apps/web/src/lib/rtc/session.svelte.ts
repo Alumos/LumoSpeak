@@ -86,6 +86,16 @@ class VoiceSession {
 	private audioBox: HTMLElement | null = null;
 	private statsTimer: ReturnType<typeof setInterval> | undefined;
 	private mutedBeforeDeafen = false;
+	private dataHandlers = new Map<string, Set<(msg: unknown) => void>>();
+
+	/** 订阅服务器经房间 data 通道发来的某类消息，返回取消函数。 */
+	onData(topic: string, fn: (msg: unknown) => void): () => void {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- 回调集合，不参与渲染
+		const set = this.dataHandlers.get(topic) ?? new Set();
+		set.add(fn);
+		this.dataHandlers.set(topic, set);
+		return () => set.delete(fn);
+	}
 	private joinSeq = 0;
 
 	/** 确保麦克风音频图存在（试音页和进房共用）。 */
@@ -262,6 +272,19 @@ class VoiceSession {
 			.on(RoomEvent.Reconnecting, () => (this.phase = 'reconnecting'))
 			.on(RoomEvent.Reconnected, () => (this.phase = 'connected'))
 			.on(RoomEvent.ParticipantMetadataChanged, refresh)
+			.on(
+				RoomEvent.DataReceived,
+				(payload: Uint8Array, participant?: Participant, _kind?: unknown, topic?: string) => {
+					// 只接受服务器发出的 data（participant 为空），参与者无法伪造聊天消息
+					if (participant || !topic) return;
+					try {
+						const msg = JSON.parse(new TextDecoder().decode(payload)) as unknown;
+						this.dataHandlers.get(topic)?.forEach((fn) => fn(msg));
+					} catch {
+						/* 忽略无法解析的数据 */
+					}
+				}
+			)
 			.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
 				if (this.room !== room) return;
 				void this.leave();

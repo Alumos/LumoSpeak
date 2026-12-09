@@ -147,7 +147,20 @@ func (s *Service) canManage(ctx context.Context, u *auth.User, jc db.JoinCode) b
 	return false
 }
 
-// roomAccess 判断成员能否进入房间、能否管理房间里的人。
+// RoomAccess 判断成员能否进入房间、能否管理房间里的人。
+func (s *Service) RoomAccess(ctx context.Context, u *auth.User, room string) (access, admin bool) {
+	return s.roomAccess(ctx, u, room)
+}
+
+// Current 返回当前请求的访客身份（lumo_g Cookie）及其房间、权限。
+func (s *Service) Current(r *http.Request) (g db.Guest, room string, p Perms, ok bool) {
+	g, jc, ok := s.current(r)
+	if !ok {
+		return g, "", p, false
+	}
+	return g, jc.RoomName, perms(jc), true
+}
+
 func (s *Service) roomAccess(ctx context.Context, u *auth.User, room string) (access, admin bool) {
 	if id, ok := strings.CutPrefix(room, space.RoomPrefix); ok {
 		ch, err := s.St.Q.GetChannel(ctx, id)
@@ -397,6 +410,11 @@ func (s *Service) destroy(ctx context.Context, jc db.JoinCode) error {
 	if jc.TargetKind == "temp" && len(s.Presence.Snapshot(jc.RoomName)) > 0 {
 		if err := s.Rooms.DeleteRoom(ctx, jc.RoomName); err != nil {
 			slog.Warn("delete temp room", "room", jc.RoomName, "err", err)
+		}
+	}
+	if jc.TargetKind == "temp" {
+		if _, err := s.St.Q.DeleteRoomMessages(ctx, sql.NullString{String: jc.RoomName, Valid: true}); err != nil {
+			slog.Warn("delete temp room messages", "err", err)
 		}
 	}
 	slog.Info("join code closed", "kind", jc.TargetKind, "room", jc.RoomName)

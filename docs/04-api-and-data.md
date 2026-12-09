@@ -99,8 +99,13 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | GET | `/spaces/{id}/channels` | 频道树，附带每个语音频道的在线成员快照 |
 | POST | `/spaces/{id}/channels` · PATCH/DELETE `/channels/{id}` | |
 | POST | `/channels/{id}/rtc-token` | → `{token, room, identity, voice_quality}`。房间名 `ch_<channel_id>`，身份 `u:<user_id>`，令牌 10 分钟有效，可发布 microphone / screen_share / screen_share_audio；频道满员时 409 `channel_full` |
-| GET | `/channels/{id}/messages?before=<id>&limit=50` | 历史消息 |
-| POST | `/channels/{id}/messages` | 发送消息 |
+| GET | `/channels/{id}/messages?before=<id>&limit=50` | 文字频道历史消息，按时间正序返回，每条带 `reactions: {emoji: [identity…]}`；`limit` ≤ 100 |
+| POST | `/channels/{id}/messages` | `{body, reply_to?}` 发送消息：去掉首尾空白后 1–2000 字；每人 10 秒最多 20 条（发消息和点表情合计） |
+| GET/POST | `/rooms/{room}/messages` | 语音房间侧边聊天（`ch_*` 或 `tmp_*`），能进这个房间的成员可读写 |
+| POST | `/messages/{id}/reactions` | `{emoji, on}`，表情限 👍 😂 🔥 ❤️ 😮 👀 |
+| DELETE | `/messages/{id}` | 软删除：作者本人，或社区管理员、站点管理员（房间消息为房间管理者） |
+
+新社区默认带一个文字频道"闲聊"；旧库启动时会自动给没有文字频道的社区补一个。作者记为 LiveKit 身份（`u:<id>` / `guest:<id>`）加发言时的名字快照。
 
 ### 3.3 房间口令与访客
 
@@ -116,6 +121,8 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | POST | `/guest/rtc-token` | 访客获取进房令牌（被踢、过期或口令作废后返回 401） |
 | POST | `/guest/leave` | 放弃访客身份 |
 | POST | `/guest/upgrade` | 访客原地注册：`{username, password, display_name?, invite?}`，规则同 `/auth/register`；成功后改发 `lumo_s`，并把房间里该参与者的元数据改为成员（身份不变，下次进房起为 `u:<id>`） |
+| GET/POST | `/guest/messages` | 访客读写自己所在房间的聊天；访客权限 `chat` 为假时 403 |
+| POST | `/guest/messages/{id}/reactions` | 访客点表情（只能针对本房间消息；访客不能删消息） |
 | POST | `/rooms/{room}/kick` | `{identity}` 踢出参与者：能进这个房间的成员都可以踢访客（访客记录同时作废）；踢成员需要社区管理员、站点管理员或临时房间创建者 |
 
 ### 3.4 音效板与 Bot
@@ -144,8 +151,8 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | --- | --- | --- |
 | `hello` | `{user_id}` | 连接建立 |
 | `voice.state` | `{room, space_id, channel_id, participants:[{identity,name,avatar,kind}]}` | 频道树中的在线成员（来自 webhook；`sub` 时先推一次全部语音频道的快照）。闭麦状态只在房间内经 LiveKit 事件获得 |
-| `msg.new` / `msg.edit` / `msg.del` | 消息 | |
-| `reaction` | `{message_id, emoji, author_id, on}` | |
+| `msg.new` / `msg.del` | 消息 / `{channel_id, id}` | 只用于文字频道；`msg.edit` 暂未实现 |
+| `reaction` | `{channel_id, message_id, emoji, author_id, on}` | |
 | `channel.update` | 频道变化 | |
 | `bot.state` | `{room, now, queue, paused, volume}` | 播放状态 |
 | `kicked` | `{room, reason}` | 被移出 |
@@ -165,6 +172,7 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 
 | topic | payload | 可靠性 |
 | --- | --- | --- |
+| `chat` | `{t: "msg.new" \| "msg.del" \| "reaction", d}`，`d` 带 `room` 字段；**只由服务器**经 RoomService `SendData` 发出，客户端丢弃来自参与者的 `chat` 数据，因此无法冒充 | reliable |
 | `sfx` | `{clip_id}` | reliable |
 | `react` | `{emoji}` 飘屏表情 | lossy |
 | `replay` | `{on}` 回放缓存标记 | reliable |

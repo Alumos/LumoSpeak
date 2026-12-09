@@ -157,3 +157,6 @@ func (h *Hub) writeLoop(ctx context.Context, conn *websocket.Conn, c *client) {
 		}
 	}
 }
+
+// Send 向订阅了某个社区的所有连接推送一条消息 {t, d}。
+func (h *Hub) Send(spaceID, t string, d any) { h.Broadcast(spaceID, envelope{T: t, D: d}) }

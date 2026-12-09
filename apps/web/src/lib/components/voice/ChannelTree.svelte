@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { MicOff, UserPlus, Volume2 } from '@lucide/svelte';
+	import { Hash, MicOff, UserPlus, Volume2 } from '@lucide/svelte';
+	import { conversation } from '#lib/chat/conversation.svelte.js';
 	import type { Channel } from '#lib/api/types.js';
 	import Avatar from './Avatar.svelte';
 	import PeerMenu from './PeerMenu.svelte';
@@ -8,13 +9,39 @@
 	import { level } from '#lib/audio/level.js';
 
 	// 社区管理员可以为语音频道生成访客链接
-	let { onInvite }: { onInvite?: (ch: Channel) => void } = $props();
+	let {
+		textId = null,
+		onText,
+		onVoice,
+		onInvite
+	}: {
+		textId?: string | null;
+		onText?: (ch: Channel) => void;
+		onVoice?: (ch: Channel) => void;
+		onInvite?: (ch: Channel) => void;
+	} = $props();
+
+	const unread = (id: string) => id !== textId && conversation({ kind: 'channel', id }).unread > 0;
 
 	const inRoom = (channelId: string) => voice.channelId === channelId && voice.phase !== 'idle';
 	const mutedIn = (identity: string) => voice.peers.find((p) => p.identity === identity)?.micMuted;
 </script>
 
 <ul class="flex flex-col gap-0.5">
+	{#each spaces.channels.filter((c) => c.kind === 'text') as ch (ch.id)}
+		<li>
+			<button
+				class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-text-2 hover:bg-bg-3 hover:text-text-1 data-[here]:bg-bg-3 data-[here]:text-text-1 data-[unread]:text-text-1"
+				data-here={ch.id === textId || undefined}
+				data-unread={unread(ch.id) || undefined}
+				onclick={() => onText?.(ch)}
+			>
+				<Hash class="size-4 shrink-0 text-text-3" />
+				<span class="flex-1 truncate">{ch.name}</span>
+				{#if unread(ch.id)}<span class="size-2 rounded-full bg-text-1"></span>{/if}
+			</button>
+		</li>
+	{/each}
 	{#each spaces.channels.filter((c) => c.kind === 'voice') as ch (ch.id)}
 		{@const here = inRoom(ch.id)}
 		{@const people = ch.participants ?? []}
@@ -23,7 +50,10 @@
 				<button
 					class="group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-text-2 hover:bg-bg-3 hover:text-text-1 data-[here]:bg-bg-3 data-[here]:text-text-1"
 					data-here={here || undefined}
-					onclick={() => void voice.join(ch.id)}
+					onclick={() => {
+						onVoice?.(ch);
+						if (!here) void voice.join(ch.id);
+					}}
 				>
 					<Volume2 class="size-4 shrink-0 text-text-3" />
 					<span class="flex-1 truncate">{ch.name}</span>

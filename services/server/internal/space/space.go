@@ -47,10 +47,15 @@ func (s *Service) CreateDefault(ctx context.Context, ownerID string) error {
 	if err := q.AddSpaceMember(ctx, db.AddSpaceMemberParams{SpaceID: sid, UserID: ownerID, Role: "admin", JoinedAt: now}); err != nil {
 		return err
 	}
+	if err := q.CreateChannel(ctx, db.CreateChannelParams{
+		ID: ulid.Make().String(), SpaceID: sid, Kind: "text", Name: "闲聊", VoiceQuality: "standard", CreatedAt: now,
+	}); err != nil {
+		return err
+	}
 	for i, name := range []string{"排位冲分", "娱乐局"} {
 		if err := q.CreateChannel(ctx, db.CreateChannelParams{
 			ID: ulid.Make().String(), SpaceID: sid, Kind: "voice", Name: name,
-			Position: int64(i), VoiceQuality: "standard", CreatedAt: now,
+			Position: int64(i + 1), VoiceQuality: "standard", CreatedAt: now,
 		}); err != nil {
 			return err
 		}
@@ -58,10 +63,12 @@ func (s *Service) CreateDefault(ctx context.Context, ownerID string) error {
 	return tx.Commit()
 }
 
-// EnsureDefault 兼容 M0 建的库：已有站长但还没有社区时补建默认社区。
+// EnsureDefault 兼容旧库：已有站长但还没有社区时补建默认社区；每个社区至少有一个文字频道。
 func (s *Service) EnsureDefault(ctx context.Context) error {
-	if n, err := s.St.Q.CountSpaces(ctx); err != nil || n > 0 {
+	if n, err := s.St.Q.CountSpaces(ctx); err != nil {
 		return err
+	} else if n > 0 {
+		return s.ensureTextChannels(ctx)
 	}
 	var ownerID string
 	err := s.St.DB.QueryRowContext(ctx, `SELECT id FROM users WHERE site_role = 'owner' ORDER BY created_at LIMIT 1`).Scan(&ownerID)
@@ -73,6 +80,27 @@ func (s *Service) EnsureDefault(ctx context.Context) error {
 	}
 	slog.Info("creating default space")
 	return s.CreateDefault(ctx, ownerID)
+}
+
+func (s *Service) ensureTextChannels(ctx context.Context) error {
+	ids, err := s.St.Q.ListSpaceIDs(ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		n, err := s.St.Q.CountTextChannels(ctx, id)
+		if err != nil || n > 0 {
+			continue
+		}
+		slog.Info("adding default text channel", "space", id)
+		if err := s.St.Q.CreateChannel(ctx, db.CreateChannelParams{
+			ID: ulid.Make().String(), SpaceID: id, Kind: "text", Name: "闲聊", Position: -1,
+			VoiceQuality: "standard", CreatedAt: time.Now().UnixMilli(),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // JoinAll 让新注册的用户加入站点上的所有社区（私用站点，社区即全站）。

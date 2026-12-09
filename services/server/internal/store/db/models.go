@@ -63,6 +63,24 @@ type JoinCode struct {
 	CreatedAt    int64
 }
 
+type Message struct {
+	ID         string
+	ChannelID  sql.NullString
+	RoomName   sql.NullString
+	AuthorID   string
+	AuthorName string
+	Body       string
+	ReplyTo    sql.NullString
+	CreatedAt  int64
+	DeletedAt  sql.NullInt64
+}
+
+type Reaction struct {
+	MessageID string
+	AuthorID  string
+	Emoji     string
+}
+
 type Session struct {
 	ID         string
 	UserID     string

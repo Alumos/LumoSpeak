@@ -16,6 +16,7 @@ import (
 
 	"lumospeak/server/internal/auth"
 	"lumospeak/server/internal/bootstrap"
+	"lumospeak/server/internal/chat"
 	"lumospeak/server/internal/config"
 	"lumospeak/server/internal/guest"
 	"lumospeak/server/internal/httpx"
@@ -178,6 +179,7 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 
 	guestSvc := &guest.Service{St: st, Auth: authSvc, Space: spaceSvc, Keys: keys, Rooms: rooms, Presence: pres}
 	go guestSvc.Janitor(ctx)
+	chatSvc := &chat.Service{St: st, Auth: authSvc, Space: spaceSvc, Guests: guestSvc, Rooms: rooms, Hub: pres.Hub}
 
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -187,6 +189,7 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 	authSvc.Routes(api)
 	spaceSvc.Routes(api)
 	guestSvc.Routes(api)
+	chatSvc.Routes(api)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "接口不存在")
 	})

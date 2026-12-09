@@ -9,6 +9,9 @@
 	import Field from '#lib/components/shell/Field.svelte';
 	import IconButton from '#lib/components/shell/IconButton.svelte';
 	import ControlBar from '#lib/components/voice/ControlBar.svelte';
+	import ChatToggle from '#lib/components/chat/ChatToggle.svelte';
+	import RoomChat from '#lib/components/chat/RoomChat.svelte';
+	import { chatSelf } from '#lib/chat/conversation.svelte.js';
 	import DeviceCheck from '#lib/components/voice/DeviceCheck.svelte';
 	import NetworkBadge from '#lib/components/voice/NetworkBadge.svelte';
 	import Stage from '#lib/components/voice/Stage.svelte';
@@ -32,10 +35,19 @@
 	let error = $state('');
 	let showSettings = $state(false);
 	let upgrading = $state(false);
+	let chatOpen = $state(false);
 
 	const mode = $derived(session.user ? 'member' : guest?.code === info?.code ? 'guest' : 'form');
 	const key = $derived(`code:${code}`);
 	const inRoom = $derived(voice.channelId === key && voice.phase !== 'idle');
+	const selfId = $derived(session.user ? `u:${session.user.id}` : `guest:${guest?.id ?? ''}`);
+	const myName = $derived(
+		session.user ? session.user.display_name || session.user.username : (guest?.nickname ?? '')
+	);
+	$effect(() => {
+		chatSelf.id = selfId;
+		chatSelf.name = myName;
+	});
 
 	async function load() {
 		try {
@@ -152,11 +164,19 @@
 		</header>
 
 		<main class="flex min-h-0 flex-1 flex-col bg-bg-2">
-			<section class="min-h-0 flex-1">
+			<section class="relative flex min-h-0 flex-1">
 				{#if inRoom && !showSettings}
-					<Stage {canKick} />
+					<div class="min-w-0 flex-1"><Stage {canKick} /></div>
+					<RoomChat
+						bind:open={chatOpen}
+						{selfId}
+						{myName}
+						guest={mode === 'guest'}
+						canModerate={!!info.can_manage}
+						canChat={mode !== 'guest' || !!guest?.perms.chat}
+					/>
 				{:else}
-					<div class="grid h-full place-items-center overflow-y-auto">
+					<div class="grid flex-1 place-items-center overflow-y-auto">
 						<div class="flex w-full max-w-[420px] flex-col">
 							<DeviceCheck />
 							{#if !inRoom}
@@ -170,6 +190,7 @@
 			</section>
 			<ControlBar>
 				{#snippet extra()}
+					<ChatToggle bind:open={chatOpen} guest={mode === 'guest'} />
 					{#if inRoom}
 						<IconButton label="语音设置" onclick={() => (showSettings = !showSettings)}>
 							<Settings2 />
