@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
 	import Row from './Row.svelte';
 	import { comboLabel, comboOf } from '#lib/audio/hotkeys.js';
 	import { prefs, savePrefs } from '#lib/audio/prefs.svelte.js';
@@ -49,3 +50,12 @@
 		</Button>
 	</Row>
 {/each}
+<Row label="音效板" hint="数字键 1–9 触发前 9 个音效">
+	<Switch
+		checked={prefs.sfxKeys}
+		onCheckedChange={(v: boolean) => {
+			prefs.sfxKeys = v;
+			savePrefs();
+		}}
+	/>
+</Row>

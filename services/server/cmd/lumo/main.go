@@ -24,6 +24,7 @@ import (
 	"lumospeak/server/internal/lk"
 	"lumospeak/server/internal/presence"
 	"lumospeak/server/internal/settings"
+	"lumospeak/server/internal/sound"
 	"lumospeak/server/internal/space"
 	"lumospeak/server/internal/store"
 	"lumospeak/server/internal/webui"
@@ -184,6 +185,8 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 	}
 	adminSvc := &admin.Service{St: st, Auth: authSvc, Settings: settingsSvc, DataDir: cfg.DataDir, DBPath: cfg.Path("lumo.db")}
 	go adminSvc.Janitor(ctx)
+	soundSvc := &sound.Service{St: st, Auth: authSvc, Space: spaceSvc, Settings: settingsSvc, DataDir: cfg.DataDir}
+	go soundSvc.Janitor(ctx)
 
 	guestSvc := &guest.Service{St: st, Auth: authSvc, Space: spaceSvc, Keys: keys, Rooms: rooms, Presence: pres, Settings: settingsSvc}
 	go guestSvc.Janitor(ctx)
@@ -199,6 +202,7 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 	guestSvc.Routes(api)
 	chatSvc.Routes(api)
 	adminSvc.Routes(api)
+	soundSvc.Routes(api)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "接口不存在")
 	})

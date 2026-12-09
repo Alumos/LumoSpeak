@@ -298,6 +298,7 @@ func (s *Service) handleStorage(w http.ResponseWriter, r *http.Request) {
 			"join_codes": usage{Count: c.JoinCodes},
 			"invites":    usage{Count: c.Invites},
 			"users":      usage{Count: c.Users},
+			"sounds":     usage{c.Sounds, c.SoundBytes},
 			"backups":    map[string]int64{"count": int64(len(bs)), "bytes": bbytes, "latest": latest},
 		},
 		"db_bytes":   fileSize(s.DBPath) + fileSize(s.DBPath+"-wal") + fileSize(s.DBPath+"-shm"),

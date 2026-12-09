@@ -99,7 +99,8 @@
 		message_retention_days: '消息保留天数',
 		temp_room_idle_minutes: '临时房间空闲分钟',
 		session_ttl_days: '会话有效天数',
-		backup_keep: '备份份数'
+		backup_keep: '备份份数',
+		sound_limit: '音效上限'
 	};
 	const VALUES: Record<string, string> = {
 		invite: '邀请制',
@@ -223,6 +224,16 @@
 			bind:value={draft.session_ttl_days}
 		/>
 		<span class="w-8 text-[13px] text-text-3">天</span>
+	</Row>
+	<Row label="音效" hint={`${num(u.sounds.count)} 个 · ${size(u.sounds.bytes)} · 每个社区的上限`}>
+		<Input
+			type="number"
+			class="w-20 text-right"
+			min="10"
+			max="500"
+			bind:value={draft.sound_limit}
+		/>
+		<span class="w-8 text-[13px] text-text-3">个</span>
 	</Row>
 	<Row
 		label="数据库备份"

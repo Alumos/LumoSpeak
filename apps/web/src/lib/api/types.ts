@@ -89,6 +89,7 @@ export interface SiteSettings {
 	temp_room_idle_minutes: number;
 	session_ttl_days: number;
 	backup_keep: number;
+	sound_limit: number;
 }
 
 export interface Storage {
@@ -100,6 +101,7 @@ export interface Storage {
 		join_codes: { count: number };
 		invites: { count: number };
 		users: { count: number };
+		sounds: { count: number; bytes?: number };
 		backups: { count: number; bytes: number; latest: number };
 	};
 	db_bytes: number;

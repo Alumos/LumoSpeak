@@ -132,8 +132,10 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET/POST | `/spaces/{id}/sounds` | 列表与上传（multipart） |
-| GET | `/sounds/{id}.ogg` | 文件（长期缓存，可走 CDN） |
+| GET | `/spaces/{id}/sounds` | 社区成员：`[{id, name, duration_ms, mine}]` |
+| POST | `/spaces/{id}/sounds` | multipart：`name`（1–20 字）+ `file`（24 kHz 单声道 16 位 PCM WAV，≤ 5 秒、≤ 300 KB，否则 400 `bad_audio`）；达到 `sound_limit` 时 409；每人每分钟 10 次 |
+| DELETE | `/sounds/{id}` | 上传者本人，或社区 / 站点管理员 |
+| GET | `/sounds/{id}.wav` | 文件，公开（ID 不可猜，房间里的访客也要能播放），`Cache-Control: public, max-age=31536000, immutable`，可走 CDN。存放在 `data/media/sounds/`，每天清理库里没有记录的孤儿文件 |
 | POST | `/rooms/{room}/bot` | `{action: join|leave|play|pause|skip|seek|volume|reorder, ...}` |
 | GET | `/rooms/{room}/bot` | 播放队列与当前曲目 |
 
@@ -176,8 +178,8 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | topic | payload | 可靠性 |
 | --- | --- | --- |
 | `chat` | `{t: "msg.new" \| "msg.del" \| "reaction", d}`，`d` 带 `room` 字段；**只由服务器**经 RoomService `SendData` 发出，客户端丢弃来自参与者的 `chat` 数据，因此无法冒充 | reliable |
-| `sfx` | `{clip_id}` | reliable |
-| `react` | `{emoji}` 飘屏表情 | lossy |
+| `sfx` | `{clip_id}`，由参与者发出；接收端校验 ID 格式并按发送者做 2 秒冷却，闭听时不播放 | reliable |
+| `react` | `{emoji}` 飘屏表情，由参与者发出；只接受固定的 8 个表情，按发送者 250 ms 节流，屏幕上最多同时 30 个 | lossy |
 | `replay` | `{on}` 回放缓存标记 | reliable |
 
 ## 5. 后台任务

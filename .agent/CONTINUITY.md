@@ -33,6 +33,7 @@
 - 2026-12-09T13:24Z [CODE] 版本固定：LiveKit v1.13.11、Go 1.27、Node 26（LTS）、pnpm 12.28.0、SvelteKit 3.5 / Svelte 5、shadcn-svelte 1.8.2（preset vega）、sqlc v1.31.1、staticcheck 2026.2.2；Actions：checkout/setup-go/setup-node v7、docker/* v4、metadata v6、build-push v7。
 - 2026-12-09T14:12Z [CODE] M1 实现取舍：房间名 ch_<channel_id>、身份 u:<user_id>；默认社区“LumoSpeak”+语音频道“排位冲分/娱乐局”（站长 setup 时创建，旧库启动时补建）；注册后加入全部社区；邀请码 8 位去易混字符、输入不区分大小写；语音门限放在 AudioWorklet（后台标签页不被节流），关门输出静音由 DTX 停发，与闭麦区分；发布 32 kbps（hd 48 kbps）+ DTX + RED；个人语音偏好只存 localStorage；按键说话只在页面有焦点时有效；布局三档断点 960/640。
 - 2026-12-09T14:45Z [CODE] M2 取舍：访客权限暂固定 speak+chat；/guest/join 只建身份，令牌走 /guest/rtc-token；成员凭口令进房免密码；踢访客任何有权进房的成员可做，踢成员需管理员/创建者；作废临时房间口令即 DeleteRoom；Janitor 每分钟检查临时房间（last_active_at 持久化，重启不误删）；匿名建临时房间开关推迟到 M3。
+- 2026-12-10T07:40+08:00 [CODE] M4 音效格式取舍：浏览器端解码并规范化为 24 kHz 单声道 16 位 WAV（≤5 秒≈240 KB），服务端只校验不转码，lumo-server 不引入 ffmpeg（与 docs/02 原文“服务端转码为 Opus”不同，已改文档）。音效文件按 ULID 公开、immutable 缓存。
 
 ## [PROGRESS]
 - 2026-12-09T12:40Z [TOOL] 新增 README.md、AGENTS.md、docs/01–06（共约 900 行）；仓库仍非 git 仓库，无代码。
@@ -71,6 +72,7 @@
 - 2026-12-10T07:15+08:00 [TOOL] M3c-2 前端完成：SettingsDialog（Tabs：语音=DeviceCheck、外观、按键、账号、管理），appearance store（data-theme、--brand、compact 自定义变体），Hotkeys 组件（PTT/闭麦/闭听，两页共用；房间页之前没有 PTT 处理）。ego-lite 验证管理页预览确认、修改记录、浅色主题、按键与设备列表。消息字节数改为 length(CAST(body AS BLOB))。M3 代码完成，待 VPS 验收弱网与房间聊天推送。
 - 2026-12-10T07:15+08:00 [TOOL] 本地开发库把 tester_a 提升为 admin 以测试管理页。
 - [PLANS] 下一步 M4：音效板、音乐 Bot、飘屏表情（见 docs/06）。头像上传、图片与音效的保留项随 M4 媒体管线一起做。
+- 2026-12-10T07:40+08:00 [TOOL] M4a 飘屏表情（852ce97）、M4b 音效板完成：session 增加 onPeerData/sendData（参与者 data 与服务器 data 分开）；internal/sound（WAV 校验、上传/列表/删除/文件、孤儿清理）、迁移 00006、settings.sound_limit；前端 wav.ts、soundboard store、SoundBoard 面板、Hotkeys 数字键。下一步 M4c 音乐 Bot。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。

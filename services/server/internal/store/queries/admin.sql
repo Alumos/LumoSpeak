@@ -42,7 +42,9 @@ SELECT
   (SELECT count(*) FROM guests) AS guests,
   (SELECT count(*) FROM join_codes) AS join_codes,
   (SELECT count(*) FROM invites) AS invites,
-  (SELECT count(*) FROM users) AS users;
+  (SELECT count(*) FROM users) AS users,
+  (SELECT count(*) FROM sounds) AS sounds,
+  (SELECT CAST(COALESCE(sum(bytes), 0) AS INTEGER) FROM sounds) AS sound_bytes;
 
 -- name: ListUserSessions :many
 SELECT id, ua, ip, created_at, last_seen_at FROM sessions

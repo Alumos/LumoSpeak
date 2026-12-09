@@ -12,10 +12,11 @@
 	} from '@lucide/svelte';
 	import IconButton from '#lib/components/shell/IconButton.svelte';
 	import ReactButton from './ReactButton.svelte';
+	import SoundBoard from './SoundBoard.svelte';
 	import { prefs, savePrefs } from '#lib/audio/prefs.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
 
-	let { extra }: { extra?: Snippet } = $props();
+	let { extra, canManage = false }: { extra?: Snippet; canManage?: boolean } = $props();
 	const inRoom = $derived(voice.phase !== 'idle');
 
 	async function toggleNoise() {
@@ -51,8 +52,9 @@
 			<AudioWaveform />
 		</IconButton>
 		<ReactButton />
-		<IconButton label="屏幕共享" disabled><MonitorUp /></IconButton>
-		<IconButton label="30 秒回放" disabled><History /></IconButton>
+		<SoundBoard {canManage} />
+		<IconButton label="屏幕共享" class="max-[639px]:hidden" disabled><MonitorUp /></IconButton>
+		<IconButton label="30 秒回放" class="max-[639px]:hidden" disabled><History /></IconButton>
 		{@render extra?.()}
 	</div>
 	<IconButton

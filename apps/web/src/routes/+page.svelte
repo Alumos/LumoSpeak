@@ -9,6 +9,7 @@
 	import ChatToggle from '#lib/components/chat/ChatToggle.svelte';
 	import RoomChat from '#lib/components/chat/RoomChat.svelte';
 	import { chatSelf, conversation } from '#lib/chat/conversation.svelte.js';
+	import { soundboard } from '#lib/audio/soundboard.svelte.js';
 	import NetworkBadge from '#lib/components/voice/NetworkBadge.svelte';
 	import Avatar from '#lib/components/voice/Avatar.svelte';
 	import ChannelTree from '#lib/components/voice/ChannelTree.svelte';
@@ -43,6 +44,10 @@
 		chatSelf.name = myName;
 		chatSelf.onMention = (m) =>
 			toast(`${m.author_name} 提到了你`, { description: m.body.slice(0, 80) });
+	});
+
+	$effect(() => {
+		soundboard.load(spaces.currentId).catch(() => toast.error('音效板加载失败'));
 	});
 
 	// 房间聊天和文字频道不同时显示：打开房间聊天就回到舞台
@@ -225,7 +230,7 @@
 				<RoomChat bind:open={chatOpen} {selfId} {myName} canModerate={isAdmin} />
 			{/if}
 		</section>
-		<ControlBar>
+		<ControlBar canManage={isAdmin}>
 			{#snippet extra()}
 				<ChatToggle bind:open={chatOpen} />
 				<IconButton label="设置" class="min-[640px]:hidden" onclick={() => (settingsOpen = true)}>

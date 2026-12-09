@@ -11,6 +11,8 @@ export interface VoicePrefs {
 	pttKey: string; // KeyboardEvent.code
 	muteKey: string; // 组合键，见 hotkeys.ts；空字符串为未设置
 	deafenKey: string;
+	sfxVolume: number; // 0..1，音效板音量，只影响自己听到的
+	sfxKeys: boolean; // 数字键 1–9 触发前 9 个音效
 }
 
 const KEY = 'lumo.voice';
@@ -22,7 +24,9 @@ const defaults: VoicePrefs = {
 	noiseSuppression: true,
 	pttKey: 'Space',
 	muteKey: 'Ctrl+Shift+KeyM',
-	deafenKey: 'Ctrl+Shift+KeyD'
+	deafenKey: 'Ctrl+Shift+KeyD',
+	sfxVolume: 0.8,
+	sfxKeys: true
 };
 
 function load(): VoicePrefs {

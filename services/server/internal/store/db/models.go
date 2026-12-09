@@ -106,6 +106,16 @@ type SettingsAudit struct {
 	ChangedAt int64
 }
 
+type Sound struct {
+	ID         string
+	SpaceID    string
+	Name       string
+	CreatedBy  sql.NullString
+	Bytes      int64
+	DurationMs int64
+	CreatedAt  int64
+}
+
 type Space struct {
 	ID        string
 	Name      string

@@ -289,7 +289,9 @@ SELECT
   (SELECT count(*) FROM guests) AS guests,
   (SELECT count(*) FROM join_codes) AS join_codes,
   (SELECT count(*) FROM invites) AS invites,
-  (SELECT count(*) FROM users) AS users
+  (SELECT count(*) FROM users) AS users,
+  (SELECT count(*) FROM sounds) AS sounds,
+  (SELECT CAST(COALESCE(sum(bytes), 0) AS INTEGER) FROM sounds) AS sound_bytes
 `
 
 type StorageCountsRow struct {
@@ -300,6 +302,8 @@ type StorageCountsRow struct {
 	JoinCodes    int64
 	Invites      int64
 	Users        int64
+	Sounds       int64
+	SoundBytes   int64
 }
 
 func (q *Queries) StorageCounts(ctx context.Context) (StorageCountsRow, error) {
@@ -313,6 +317,8 @@ func (q *Queries) StorageCounts(ctx context.Context) (StorageCountsRow, error) {
 		&i.JoinCodes,
 		&i.Invites,
 		&i.Users,
+		&i.Sounds,
+		&i.SoundBytes,
 	)
 	return i, err
 }

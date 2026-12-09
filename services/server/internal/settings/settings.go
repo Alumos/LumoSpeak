@@ -30,6 +30,7 @@ type Values struct {
 	TempRoomIdleMinutes  int    `json:"temp_room_idle_minutes"`
 	SessionTTLDays       int    `json:"session_ttl_days"`
 	BackupKeep           int    `json:"backup_keep"` // 0 = 不备份
+	SoundLimit           int    `json:"sound_limit"` // 每个社区最多几个音效；调小不删已有的，只是不能再传
 }
 
 func Defaults() Values {
@@ -40,6 +41,7 @@ func Defaults() Values {
 		TempRoomIdleMinutes:  30,
 		SessionTTLDays:       30,
 		BackupKeep:           7,
+		SoundLimit:           60,
 	}
 }
 
@@ -72,7 +74,10 @@ func (v Values) Validate() *Invalid {
 	if e := inRange("session_ttl_days", v.SessionTTLDays, 1, 365); e != nil {
 		return e
 	}
-	return inRange("backup_keep", v.BackupKeep, 0, 60)
+	if e := inRange("backup_keep", v.BackupKeep, 0, 60); e != nil {
+		return e
+	}
+	return inRange("sound_limit", v.SoundLimit, 10, 500)
 }
 
 // kv 把设置编码成 settings 表的字符串值。
@@ -86,6 +91,7 @@ func (v Values) kv() map[string]string {
 		"temp_room_idle_minutes": strconv.Itoa(v.TempRoomIdleMinutes),
 		"session_ttl_days":       strconv.Itoa(v.SessionTTLDays),
 		"backup_keep":            strconv.Itoa(v.BackupKeep),
+		"sound_limit":            strconv.Itoa(v.SoundLimit),
 	}
 }
 
@@ -106,6 +112,7 @@ func parse(m map[string]string) Values {
 		"temp_room_idle_minutes": &v.TempRoomIdleMinutes,
 		"session_ttl_days":       &v.SessionTTLDays,
 		"backup_keep":            &v.BackupKeep,
+		"sound_limit":            &v.SoundLimit,
 	} {
 		if n, err := strconv.Atoi(m[key]); err == nil {
 			*dst = n
@@ -125,6 +132,7 @@ func parse(m map[string]string) Values {
 			{&v.TempRoomIdleMinutes, v.TempRoomIdleMinutes >= 5 && v.TempRoomIdleMinutes <= 1440, d.TempRoomIdleMinutes},
 			{&v.SessionTTLDays, v.SessionTTLDays >= 1 && v.SessionTTLDays <= 365, d.SessionTTLDays},
 			{&v.BackupKeep, v.BackupKeep >= 0 && v.BackupKeep <= 60, d.BackupKeep},
+			{&v.SoundLimit, v.SoundLimit >= 10 && v.SoundLimit <= 500, d.SoundLimit},
 		} {
 			if !fix.ok {
 				*fix.n = fix.defval
@@ -154,7 +162,7 @@ func Diff(a, b Values) []Change {
 }
 
 var keys = []string{"registration_mode", "anon_temp_rooms", "guest_default_perms",
-	"message_retention_days", "temp_room_idle_minutes", "session_ttl_days", "backup_keep"}
+	"message_retention_days", "temp_room_idle_minutes", "session_ttl_days", "backup_keep", "sound_limit"}
 
 type Service struct {
 	St *store.Store

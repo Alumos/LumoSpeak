@@ -12,6 +12,8 @@
 	import ChatToggle from '#lib/components/chat/ChatToggle.svelte';
 	import RoomChat from '#lib/components/chat/RoomChat.svelte';
 	import { chatSelf } from '#lib/chat/conversation.svelte.js';
+	import { soundboard } from '#lib/audio/soundboard.svelte.js';
+	import type { Space } from '#lib/api/types.js';
 	import DeviceCheck from '#lib/components/voice/DeviceCheck.svelte';
 	import NetworkBadge from '#lib/components/voice/NetworkBadge.svelte';
 	import Stage from '#lib/components/voice/Stage.svelte';
@@ -46,6 +48,16 @@
 	const myName = $derived(
 		session.user ? session.user.display_name || session.user.username : (guest?.nickname ?? '')
 	);
+	// 成员在临时房间里用自己第一个社区的音效板；访客只听别人触发的
+	$effect(() => {
+		if (!session.user) {
+			void soundboard.load(null);
+			return;
+		}
+		api<Space[]>('GET', '/spaces')
+			.then((list) => soundboard.load(list[0]?.id ?? null))
+			.catch(() => {});
+	});
 	$effect(() => {
 		chatSelf.id = selfId;
 		chatSelf.name = myName;
@@ -189,7 +201,9 @@
 					</div>
 				{/if}
 			</section>
-			<ControlBar>
+			<ControlBar
+				canManage={session.user?.site_role === 'owner' || session.user?.site_role === 'admin'}
+			>
 				{#snippet extra()}
 					<ChatToggle bind:open={chatOpen} guest={mode === 'guest'} />
 					{#if inRoom}
