@@ -7,7 +7,7 @@
 - 2026-12-09T14:12Z [USER] 授权自主推进：每个里程碑测完自动进入下一个；本地调试用 ego-lite 浏览器（仅访问 localhost，不用于 GitHub）。
 - 2026-12-09T14:12Z [CODE] M1 代码完成并提交；下一步：用户处理 ego-lite 麦克风权限框后，完成浏览器内双人同房联调 → 进入 M2（访客直连）。
 - 2026-12-09T14:45Z [USER] M1 通话验收放到 VPS；继续 M2。
-- 2026-12-09T14:45Z [CODE] M2 代码完成并提交；下一步：用户处理 ego-lite 中 [::1]:5173 的麦克风权限框后补完浏览器验证（成员房间页、关闭房间、登录页两卡片、toast 被对话框遮罩盖住的问题）→ 进入 M3。
+- ~~2026-12-09T14:45Z [CODE] M2 代码完成并提交；下一步补完浏览器验证~~ → 2026-12-09T14:58Z [TOOL] 已补完；下一步：M3（文字频道与房间聊天、独立音量、网络详情、设置面板、数据保留）。
 
 ## [DECISIONS]
 - 2026-12-09T12:40Z [USER] 采纳架构：LiveKit SFU（自托管）+ Go lumo-api（SQLite）+ Go lumo-bot + SvelteKit SPA + ~~Caddy~~（13:20Z 取消，见下）；详见 docs/01-architecture.md。
@@ -62,6 +62,7 @@
 - 2026-12-09T14:12Z [TOOL] 窄于 960px 时原布局隐藏整个频道栏导致无法进房（ego-lite 窗口约 906px 暴露）；已改三档断点。
 - 2026-12-09T14:25Z [TOOL] 用户允许麦克风后重试进房：信令成功、ICE 失败（客户端报 could not establish pc connection，LiveKit SIGNAL_SOURCE_CLOSE）。原因：本机 LiveKit 限定 127.0.0.1/lo0，Chromium 不使用回环地址建立 WebRTC 媒体连接。浏览器内实际通话需在 VPS 或经用户同意的本地方案上验证。M1 提交 07dc3b1 CI 全绿。
 - 2026-12-09T14:45Z [TOOL] 对访客房间页 reload 会重新挂载试音页并调用真实 getUserMedia；合成麦克风覆盖必须在 reload 前用 Page.addScriptToEvaluateOnNewDocument（同一脚本内）注册，否则会弹权限框（space 4 再次交给用户）。RoomDialog 自动复制链接会写入用户系统剪贴板，测试中应避免。
+- 2026-12-09T14:58Z [TOOL] 用户处理权限框后补完 M2 浏览器验证：成员房间页（返回/口令/关闭）、关闭后访客刷新见“房间不存在或已经关闭”、登录页双卡片与房间号校验均正常。“toast 被对话框遮罩盖住”为误判：先前截图拍在淡入动画中；实测 toast 在遮罩之上且清晰。注意 bits-ui 模态打开时 body pointer-events:none，elementFromPoint 不能用来判断视觉层级。localhost 与 [::1] 两个来源麦克风权限均已允许。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。
