@@ -183,12 +183,25 @@ func (s *Service) rtcToken(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	tok, err := s.MemberToken(u, role, room)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]string{
+		"token": tok, "room": room, "identity": identity, "voice_quality": ch.VoiceQuality,
+	})
+}
+
+// MemberToken 为成员签发进入房间的 LiveKit 令牌（10 分钟，只用于建立连接）。
+func (s *Service) MemberToken(u *auth.User, spaceRole, room string) (string, error) {
+	role := spaceRole
 	if u.Role == "owner" || u.Role == "admin" {
 		role = "admin"
 	}
 	meta, _ := json.Marshal(map[string]any{"kind": "user", "role": role, "avatar": u.AvatarURL, "replay": false})
-	tok, err := s.Keys.Sign(lk.Claims{
-		Subject:  identity,
+	return s.Keys.Sign(lk.Claims{
+		Subject:  "u:" + u.ID,
 		Name:     u.DisplayName,
 		Metadata: string(meta),
 		Video: &lk.VideoGrant{
@@ -197,13 +210,11 @@ func (s *Service) rtcToken(w http.ResponseWriter, r *http.Request) {
 			CanPublishSources: []string{"microphone", "screen_share", "screen_share_audio"},
 		},
 	}, 10*time.Minute, time.Now())
-	if err != nil {
-		internal(w, err)
-		return
-	}
-	httpx.JSON(w, http.StatusOK, map[string]string{
-		"token": tok, "room": room, "identity": identity, "voice_quality": ch.VoiceQuality,
-	})
+}
+
+// SpaceRole 返回用户在社区中的角色（admin | member）。
+func (s *Service) SpaceRole(ctx context.Context, spaceID, userID string) (string, bool) {
+	return s.member(ctx, spaceID, userID)
 }
 
 // Resolve 实现 presence.Resolver：ch_<channel_id> → 社区与频道。

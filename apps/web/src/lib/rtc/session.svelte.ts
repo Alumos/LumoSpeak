@@ -1,6 +1,7 @@
 // 语音会话：全项目唯一直接引用 livekit-client 的地方（AGENTS.md 约定），以后换实现只改这一层。
 import {
 	ConnectionState,
+	DisconnectReason,
 	Room,
 	RoomEvent,
 	Track,
@@ -50,6 +51,8 @@ class VoiceSession {
 	phase = $state<Phase>('idle');
 	channelId = $state<string | null>(null);
 	selfId = $state('');
+	roomName = $state('');
+	canSpeak = $state(true);
 	peers = $state<Peer[]>([]);
 	micMuted = $state(false);
 	deafened = $state(false);
@@ -78,20 +81,27 @@ class VoiceSession {
 		return this.mic;
 	}
 
-	async join(channelId: string) {
-		if (this.channelId === channelId && this.phase !== 'idle') return;
+	/** 进入常驻语音频道。 */
+	join(channelId: string) {
+		return this.connect(channelId, `/channels/${channelId}/rtc-token`);
+	}
+
+	/**
+	 * 进入一个房间。key 标识当前所在位置（频道 ID 或 code:<口令>），
+	 * tokenPath 是签发 LiveKit 令牌的接口（成员、凭口令的成员、访客各不相同）。
+	 */
+	async connect(key: string, tokenPath: string) {
+		if (this.channelId === key && this.phase !== 'idle') return;
 		await this.leave();
 		const seq = ++this.joinSeq;
 		this.error = '';
 		this.phase = 'connecting';
-		this.channelId = channelId;
+		this.channelId = key;
 		try {
-			const [tok, mic] = await Promise.all([
-				api<RtcToken>('POST', `/channels/${channelId}/rtc-token`),
-				this.ensureMic()
-			]);
+			const [tok, mic] = await Promise.all([api<RtcToken>('POST', tokenPath), this.ensureMic()]);
 			if (seq !== this.joinSeq) return;
 			this.selfId = tok.identity;
+			this.roomName = tok.room;
 			const room = new Room({
 				adaptiveStream: false,
 				dynacast: false,
@@ -102,14 +112,17 @@ class VoiceSession {
 			const proto = location.protocol === 'https:' ? 'wss' : 'ws';
 			await room.connect(`${proto}://${location.host}`, tok.token, { autoSubscribe: true });
 			if (seq !== this.joinSeq) return;
-			this.pub = await room.localParticipant.publishTrack(mic.track, {
-				source: Track.Source.Microphone,
-				dtx: true,
-				red: true,
-				audioPreset: { maxBitrate: tok.voice_quality === 'hd' ? 48_000 : 32_000 }
-			});
-			mic.set({ muted: this.micMuted || this.deafened });
-			if (this.micMuted || this.deafened) await this.pub.mute();
+			this.canSpeak = room.localParticipant.permissions?.canPublish !== false;
+			if (this.canSpeak) {
+				this.pub = await room.localParticipant.publishTrack(mic.track, {
+					source: Track.Source.Microphone,
+					dtx: true,
+					red: true,
+					audioPreset: { maxBitrate: tok.voice_quality === 'hd' ? 48_000 : 32_000 }
+				});
+				if (this.micMuted || this.deafened) await this.pub.mute();
+			}
+			mic.set({ muted: this.micMuted || this.deafened || !this.canSpeak });
 			if (prefs.speakerId)
 				await room.switchActiveDevice('audiooutput', prefs.speakerId).catch(() => {});
 			await room.startAudio();
@@ -133,6 +146,7 @@ class VoiceSession {
 		this.phase = 'idle';
 		this.channelId = null;
 		this.peers = [];
+		this.roomName = '';
 		this.rtt = null;
 		this.loss = 0;
 	}
@@ -156,6 +170,11 @@ class VoiceSession {
 		}
 		this.applyVolumes();
 		await this.applyMute();
+	}
+
+	/** 把某人移出当前房间（访客任何成员都能踢，成员只有管理员能踢）。 */
+	async kick(identity: string) {
+		await api('POST', `/rooms/${this.roomName}/kick`, { identity });
 	}
 
 	/** 按键说话：只在页面获得焦点时有效（网页限制，docs/02 §5.1）。 */
@@ -211,8 +230,12 @@ class VoiceSession {
 			})
 			.on(RoomEvent.Reconnecting, () => (this.phase = 'reconnecting'))
 			.on(RoomEvent.Reconnected, () => (this.phase = 'connected'))
-			.on(RoomEvent.Disconnected, () => {
-				if (this.room === room) void this.leave();
+			.on(RoomEvent.ParticipantMetadataChanged, refresh)
+			.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
+				if (this.room !== room) return;
+				void this.leave();
+				if (reason === DisconnectReason.PARTICIPANT_REMOVED) this.error = '你被移出了房间';
+				else if (reason === DisconnectReason.ROOM_DELETED) this.error = '房间已经关闭';
 			})
 			.on(RoomEvent.ConnectionStateChanged, (s: ConnectionState) => {
 				if (s === ConnectionState.Reconnecting || s === ConnectionState.SignalReconnecting)

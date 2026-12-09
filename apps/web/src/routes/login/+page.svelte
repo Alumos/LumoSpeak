@@ -4,6 +4,19 @@
 	import { session } from '#lib/stores/session.svelte.js';
 	import { ApiError } from '#lib/api/client.js';
 	import { resolve } from '$app/paths';
+	import { goto } from '$app/navigation';
+	import { normalizeCode } from '#lib/api/code.js';
+
+	let roomCode = $state('');
+	let roomError = $state('');
+	function joinRoom() {
+		const code = normalizeCode(roomCode);
+		if (code.length !== 6) {
+			roomError = '房间号是 6 位';
+			return;
+		}
+		void goto(resolve('/r/[code]', { code }));
+	}
 
 	let username = $state('');
 	let password = $state('');
@@ -23,21 +36,37 @@
 	}
 </script>
 
-<AuthCard title="登录" action="登录" {submit} {busy} {error}>
-	<Field id="username" label="用户名" bind:value={username} autocomplete="username" required />
-	<Field
-		id="password"
-		label="密码"
-		type="password"
-		bind:value={password}
-		autocomplete="current-password"
-		required
-	/>
-	{#snippet footer()}
-		{#if session.registration !== 'closed'}
-			<a href={resolve('/register')} class="text-center text-[13px] text-text-3 hover:text-text-1">
-				没有账号？注册
-			</a>
-		{/if}
-	{/snippet}
-</AuthCard>
+<main class="flex min-h-full flex-wrap content-center items-start justify-center gap-4 bg-bg-0 p-4">
+	<AuthCard title="加入房间" action="下一步" submit={joinRoom} error={roomError} standalone={false}>
+		<Field
+			id="room-code"
+			label="房间号"
+			bind:value={roomCode}
+			autocomplete="off"
+			spellcheck="false"
+			placeholder="K7Q-2MX"
+			required
+		/>
+	</AuthCard>
+	<AuthCard title="登录" action="登录" {submit} {busy} {error} standalone={false}>
+		<Field id="username" label="用户名" bind:value={username} autocomplete="username" required />
+		<Field
+			id="password"
+			label="密码"
+			type="password"
+			bind:value={password}
+			autocomplete="current-password"
+			required
+		/>
+		{#snippet footer()}
+			{#if session.registration !== 'closed'}
+				<a
+					href={resolve('/register')}
+					class="text-center text-[13px] text-text-3 hover:text-text-1"
+				>
+					没有账号？注册
+				</a>
+			{/if}
+		{/snippet}
+	</AuthCard>
+</main>

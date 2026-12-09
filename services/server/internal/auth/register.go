@@ -30,58 +30,53 @@ func (s *Service) RegistrationMode(ctx context.Context) string {
 	return v
 }
 
-type registerReq struct {
+// Problem 是可以直接返回给前端的业务错误。
+type Problem struct {
+	Status  int
+	Code    string
+	Message string
+}
+
+func (p *Problem) Write(w http.ResponseWriter) { httpx.Error(w, p.Status, p.Code, p.Message) }
+
+// Account 是创建成员账号的输入。
+type Account struct {
 	Username    string `json:"username"`
 	DisplayName string `json:"display_name"`
 	Password    string `json:"password"`
 	Invite      string `json:"invite"`
 }
 
-func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
-	var req registerReq
-	if !httpx.Decode(w, r, &req) {
-		return
-	}
-	s.regOnce.Do(func() { s.regByIP = ratelimit.New(5, time.Hour) }) // docs/04 §6
-	if ok, _ := s.regByIP.Allow(s.IP.Get(r)); !ok {
-		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "注册太频繁了，过一会儿再试")
-		return
-	}
-	ctx := r.Context()
+// CreateAccount 按站点注册模式创建成员账号：邀请码在同一事务里原子扣减，成功后触发 UserJoined。
+func (s *Service) CreateAccount(ctx context.Context, in Account) (string, *Problem, error) {
 	mode := s.RegistrationMode(ctx)
 	if mode == "closed" {
-		httpx.Error(w, http.StatusForbidden, "registration_closed", "站点暂时不开放注册，找站长要账号吧")
-		return
+		return "", &Problem{http.StatusForbidden, "registration_closed", "站点暂时不开放注册，找站长要账号吧"}, nil
 	}
-	acc := setupReq{Username: req.Username, DisplayName: req.DisplayName, Password: req.Password}
+	acc := setupReq{Username: in.Username, DisplayName: in.DisplayName, Password: in.Password}
 	if code, msg := validateAccount(&acc); code != "" {
-		httpx.Error(w, http.StatusBadRequest, code, msg)
-		return
+		return "", &Problem{http.StatusBadRequest, code, msg}, nil
 	}
-	invite := NormalizeInvite(req.Invite)
+	invite := NormalizeCode(in.Invite)
 	if mode == "invite" && invite == "" {
-		httpx.Error(w, http.StatusBadRequest, "invite_required", "需要邀请码，找站长或朋友要一个")
-		return
+		return "", &Problem{http.StatusBadRequest, "invite_required", "需要邀请码，找站长或朋友要一个"}, nil
 	}
 
 	now := s.now().UnixMilli()
 	uid := ulid.Make().String()
 	tx, err := s.St.DB.BeginTx(ctx, nil)
 	if err != nil {
-		internal(w, err)
-		return
+		return "", nil, err
 	}
 	defer tx.Rollback()
 	q := s.St.Q.WithTx(tx)
 	if invite != "" {
 		n, err := q.UseInvite(ctx, db.UseInviteParams{Code: invite, ExpiresAt: sql.NullInt64{Int64: now, Valid: true}})
 		if err != nil {
-			internal(w, err)
-			return
+			return "", nil, err
 		}
 		if n != 1 {
-			httpx.Error(w, http.StatusBadRequest, "bad_invite", "邀请码无效、过期或已经用完了")
-			return
+			return "", &Problem{http.StatusBadRequest, "bad_invite", "邀请码无效、过期或已经用完了"}, nil
 		}
 	}
 	if err := q.CreateUser(ctx, db.CreateUserParams{
@@ -89,53 +84,80 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 		PwHash: HashPassword(acc.Password), SiteRole: "member", CreatedAt: now,
 	}); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
-			httpx.Error(w, http.StatusConflict, "username_taken", "这个用户名被占用了，换一个")
-			return
+			return "", &Problem{http.StatusConflict, "username_taken", "这个用户名被占用了，换一个"}, nil
 		}
-		internal(w, err)
-		return
+		return "", nil, err
 	}
 	if invite != "" {
 		if err := q.RecordInviteUse(ctx, db.RecordInviteUseParams{Code: invite, UserID: uid, UsedAt: now}); err != nil {
-			internal(w, err)
-			return
+			return "", nil, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		internal(w, err)
-		return
+		return "", nil, err
 	}
 	if s.Hooks.UserJoined != nil {
 		if err := s.Hooks.UserJoined(ctx, uid); err != nil {
-			internal(w, err)
-			return
+			return "", nil, err
 		}
 	}
-	if err := s.startSession(w, r, uid); err != nil {
+	return uid, nil, nil
+}
+
+func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
+	var req Account
+	if !httpx.Decode(w, r, &req) {
+		return
+	}
+	if !s.AllowRegister(r) {
+		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "注册太频繁了，过一会儿再试")
+		return
+	}
+	uid, prob, err := s.CreateAccount(r.Context(), req)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	if prob != nil {
+		prob.Write(w)
+		return
+	}
+	if err := s.StartSession(w, r, uid); err != nil {
 		internal(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// 邀请码字符集排除易混字符 0 O 1 I L。
-const inviteAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+// AllowRegister 按 IP 限制注册频率（docs/04 §6：每小时 5 次）。
+func (s *Service) AllowRegister(r *http.Request) bool {
+	s.regOnce.Do(func() { s.regByIP = ratelimit.New(5, time.Hour) })
+	ok, _ := s.regByIP.Allow(s.IP.Get(r))
+	return ok
+}
 
-func newInviteCode() string {
-	b := make([]byte, 8)
+// 邀请码和房间口令的字符集，排除易混字符 0 O 1 I L。
+const codeAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+
+// RandomCode 生成 n 位口令。
+func RandomCode(n int) string {
+	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {
 		panic(err)
 	}
 	for i := range b {
-		b[i] = inviteAlphabet[int(b[i])%len(inviteAlphabet)]
+		b[i] = codeAlphabet[int(b[i])%len(codeAlphabet)]
 	}
 	return string(b)
 }
 
-// NormalizeInvite 去掉空格和横线并转为大写，输入时不区分大小写。
-func NormalizeInvite(s string) string {
+// NormalizeCode 去掉空格和横线并转为大写，输入时不区分大小写。
+func NormalizeCode(s string) string {
 	return strings.ToUpper(strings.NewReplacer(" ", "", "-", "").Replace(strings.TrimSpace(s)))
 }
+
+// RequireAdmin 只允许站长和站点管理员。
+func RequireAdmin(next http.Handler) http.Handler { return requireAdmin(next) }
 
 func requireAdmin(next http.Handler) http.Handler {
 	return Require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -193,7 +215,7 @@ func (s *Service) handleCreateInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
-	p := db.CreateInviteParams{Code: newInviteCode(), CreatedBy: CurrentUser(r.Context()).ID, CreatedAt: now.UnixMilli()}
+	p := db.CreateInviteParams{Code: RandomCode(8), CreatedBy: CurrentUser(r.Context()).ID, CreatedAt: now.UnixMilli()}
 	if req.MaxUses > 0 {
 		p.MaxUses = sql.NullInt64{Int64: req.MaxUses, Valid: true}
 	}
@@ -209,7 +231,7 @@ func (s *Service) handleCreateInvite(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) handleRevokeInvite(w http.ResponseWriter, r *http.Request) {
 	n, err := s.St.Q.RevokeInvite(r.Context(), db.RevokeInviteParams{
-		RevokedAt: sql.NullInt64{Int64: s.now().UnixMilli(), Valid: true}, Code: NormalizeInvite(r.PathValue("code")),
+		RevokedAt: sql.NullInt64{Int64: s.now().UnixMilli(), Valid: true}, Code: NormalizeCode(r.PathValue("code")),
 	})
 	if err != nil {
 		internal(w, err)

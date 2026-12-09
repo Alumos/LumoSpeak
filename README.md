@@ -20,7 +20,7 @@ Self-hosted · One port · One `docker compose up`
 LumoSpeak is a small, self-hosted voice platform for gaming groups and friends. It pairs a battle-tested WebRTC SFU ([LiveKit](https://livekit.io)) with a single Go binary that serves the web app, the API and the signaling proxy, so a whole deployment fits on one VPS and exposes exactly **one port number**.
 
 > [!NOTE]
-> LumoSpeak is in early development. The deployment skeleton (M0) is done; voice channels land in M1. See the [roadmap](#roadmap).
+> LumoSpeak is in early development. The deployment skeleton (M0), voice channels (M1) and guest rooms (M2) are implemented and awaiting on-server acceptance. See the [roadmap](#roadmap).
 
 ## Features
 
@@ -105,7 +105,7 @@ If you already have Go 1.27 and Node.js 24+ installed, `scripts/hostenv.sh make 
 | --- | --- | --- |
 | M0 · Skeleton | Single-port server, setup flow, compose, CI/CD | ✅ Done |
 | M1 · Talk | Communities, voice channels, device check, speaking indicators | 🚧 In progress |
-| M2 · Guests | Room codes, guest links, rate limiting | Planned |
+| M2 · Guests | Room codes, guest links, rate limiting | 🚧 In progress |
 | M3 · Polish | Text chat, per-user volume, network stats, settings, retention | Planned |
 | M4 · Fun | Soundboard, music bot with ducking | Planned |
 | M5 · More | Screen sharing, 30-second replay, spatial audio | Planned |

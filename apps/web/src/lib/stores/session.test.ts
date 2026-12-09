@@ -19,11 +19,13 @@ describe('routeFor', () => {
 		expect(routeFor('/', { user: null, setupRequired: false })).toBe('/login');
 		expect(routeFor('/login', { user: null, setupRequired: false })).toBeNull();
 		expect(routeFor('/register', { user: null, setupRequired: false })).toBeNull();
+		expect(routeFor('/r/K7Q2MX', { user: null, setupRequired: false })).toBeNull();
 	});
 	it('keeps signed-in users out of auth pages', () => {
 		expect(routeFor('/login', { user, setupRequired: false })).toBe('/');
 		expect(routeFor('/setup', { user, setupRequired: false })).toBe('/');
 		expect(routeFor('/register', { user, setupRequired: false })).toBe('/');
+		expect(routeFor('/r/K7Q2MX', { user, setupRequired: false })).toBeNull();
 		expect(routeFor('/', { user, setupRequired: false })).toBeNull();
 	});
 });

@@ -106,13 +106,17 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/rooms` | 成员创建临时房间 `{title?, password?, ttl_hours?, max_guests?, guest_perms?}` → `{code, url, room_name}` |
-| POST | `/channels/{id}/join-codes` | 为常驻频道生成访客口令 |
-| DELETE | `/join-codes/{code}` | 作废口令（在线访客会被立即移出） |
-| GET | `/join/{code}` | 公开接口：`{title, needs_password, member_count}`；口令不存在时也返回统一的 404 |
-| POST | `/guest/join` | `{code, password?, nickname}` → 设置 `lumo_g` Cookie，返回 `{rtc_url, rtc_token, room}` |
-| POST | `/guest/rtc-token` | 访客断线后重新获取令牌 |
-| POST | `/rooms/{room}/kick` | `{identity}` 踢出参与者 |
+| POST | `/rooms` | 成员创建临时房间 `{title?, password?, ttl_hours?, max_guests?}` → `{code, title, kind, needs_password, max_guests, expires_at}`。口令 6 位；密码 4–32 位或留空；有效期 1–168 小时（默认 24）；访客上限 0–50（0 为不限）；房间名默认"<显示名> 的房间"。访客权限暂固定为 `{"speak":true,"chat":true}` |
+| POST | `/channels/{id}/join-codes` | 为常驻频道生成访客口令（社区管理员或站点管理员）`{password?, ttl_hours?(≤720), max_guests?}`；`GET` 同路径列出有效口令 |
+| DELETE | `/join-codes/{code}` | 作废口令（创建者、社区管理员或站点管理员）：在线访客立即被移出；临时房间连同 LiveKit 房间一起关闭 |
+| GET | `/join/{code}` | 公开接口：`{code, title, kind, needs_password, member_count, expires_at, can_manage}`；口令不存在、过期、作废都返回同一个 404；每个 IP 每分钟 30 次 |
+| POST | `/join/{code}/rtc-token` | 已登录成员凭口令进房（无需密码），身份仍为 `u:<user_id>` |
+| POST | `/guest/join` | `{code, password?, nickname}` → 设置 `lumo_g` Cookie，返回 `{id, nickname, code, title, perms}`；进房令牌另由 `/guest/rtc-token` 获取。昵称 1–24 字 |
+| GET | `/guest/session` | 当前访客身份；失效时 401 并清除 Cookie |
+| POST | `/guest/rtc-token` | 访客获取进房令牌（被踢、过期或口令作废后返回 401） |
+| POST | `/guest/leave` | 放弃访客身份 |
+| POST | `/guest/upgrade` | 访客原地注册：`{username, password, display_name?, invite?}`，规则同 `/auth/register`；成功后改发 `lumo_s`，并把房间里该参与者的元数据改为成员（身份不变，下次进房起为 `u:<id>`） |
+| POST | `/rooms/{room}/kick` | `{identity}` 踢出参与者：能进这个房间的成员都可以踢访客（访客记录同时作废）；踢成员需要社区管理员、站点管理员或临时房间创建者 |
 
 ### 3.4 音效板与 Bot
 
@@ -171,6 +175,7 @@ lumo-server 进程内的定时任务，不依赖外部 cron：
 
 | 任务 | 频率 | 内容 |
 | --- | --- | --- |
+| 临时房间 | 每分钟 | 有人在线时刷新 `last_active_at`；到期或连续空闲 `temp_room_idle_minutes`（默认 30）分钟即作废口令并关闭房间 |
 | 过期清理 | 每小时 | 删除过期的会话、访客、邀请码、房间口令、限流记录；销毁空闲超时的临时房间及其消息 |
 | 保留期清理 | 每小时 | 删除超过 `message_retention_days` 的消息（连同反应和附件）；删除超过 `image_retention_days` 的图片 |
 | 配额清理 | 每小时 | 媒体总量超过 `media_quota_mb` 时按时间从旧到新删除图片 |
@@ -195,7 +200,7 @@ lumo-server 进程内的定时任务，不依赖外部 cron：
 | 对象 | 限制 |
 | --- | --- |
 | `/auth/login` | 每个 IP 每分钟 10 次；每个用户名每分钟 5 次 |
-| `/guest/join` | 每个 IP 每分钟 5 次；每个口令每分钟 20 次；连续失败后指数退避 |
+| `/guest/join` | 每个 IP 每分钟 5 次；每个口令每分钟 20 次；同一 IP 连续失败 3 次后锁定 30 秒并逐次翻倍，最长 15 分钟，成功一次清零 |
 | `/auth/register` | 每个 IP 每小时 5 次 |
 | 发送消息 | 每个用户每 10 秒 20 条 |
 | 音效触发 | 客户端 2 秒冷却，服务端不参与 |

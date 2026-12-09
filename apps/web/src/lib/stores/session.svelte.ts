@@ -52,6 +52,7 @@ export function routeFor(
 	s: { user: User | null; setupRequired: boolean }
 ): AppRoute | null {
 	if (s.setupRequired) return path === '/setup' ? null : '/setup';
+	if (path.startsWith('/r/')) return null; // 房间链接：成员和访客都能打开
 	if (!s.user) return path === '/login' || path === '/register' ? null : '/login';
 	return path === '/setup' || path === '/login' || path === '/register' ? '/' : null;
 }

@@ -1,0 +1,190 @@
+<script lang="ts">
+	import { onDestroy } from 'svelte';
+	import { ArrowLeft, Copy, Settings2, X } from '@lucide/svelte';
+	import { toast } from 'svelte-sonner';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import AuthCard from '#lib/components/shell/AuthCard.svelte';
+	import Field from '#lib/components/shell/Field.svelte';
+	import IconButton from '#lib/components/shell/IconButton.svelte';
+	import ControlBar from '#lib/components/voice/ControlBar.svelte';
+	import DeviceCheck from '#lib/components/voice/DeviceCheck.svelte';
+	import Stage from '#lib/components/voice/Stage.svelte';
+	import UpgradeDialog from '#lib/components/voice/UpgradeDialog.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { api, ApiError } from '#lib/api/client.js';
+	import { formatCode, normalizeCode, roomUrl } from '#lib/api/code.js';
+	import type { GuestInfo, JoinInfo } from '#lib/api/types.js';
+	import { session } from '#lib/stores/session.svelte.js';
+	import { voice, type Peer } from '#lib/rtc/session.svelte.js';
+
+	const NICK = 'lumo.nickname';
+	const code = $derived(normalizeCode(page.params.code ?? ''));
+
+	let info = $state<JoinInfo | null>(null);
+	let missing = $state(false);
+	let guest = $state<GuestInfo | null>(null);
+	let password = $state('');
+	let nickname = $state(localStorage.getItem(NICK) ?? '');
+	let busy = $state(false);
+	let error = $state('');
+	let showSettings = $state(false);
+	let upgrading = $state(false);
+
+	const mode = $derived(session.user ? 'member' : guest?.code === info?.code ? 'guest' : 'form');
+	const key = $derived(`code:${code}`);
+	const inRoom = $derived(voice.channelId === key && voice.phase !== 'idle');
+
+	async function load() {
+		try {
+			info = await api<JoinInfo>('GET', `/join/${code}`);
+		} catch {
+			missing = true;
+			return;
+		}
+		if (!session.user) guest = await api<GuestInfo>('GET', '/guest/session').catch(() => null);
+	}
+	void load();
+
+	onDestroy(() => void voice.leave());
+
+	$effect(() => {
+		if (voice.error) toast.error(voice.error);
+	});
+
+	async function joinAsGuest() {
+		busy = true;
+		error = '';
+		try {
+			guest = await api<GuestInfo>('POST', '/guest/join', { code, password, nickname });
+			localStorage.setItem(NICK, guest.nickname);
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : '出了点问题，稍后再试';
+			if (e instanceof ApiError && e.status === 404) missing = true;
+		} finally {
+			busy = false;
+		}
+	}
+
+	function enter() {
+		showSettings = false;
+		void voice.connect(key, mode === 'member' ? `/join/${code}/rtc-token` : '/guest/rtc-token');
+	}
+
+	async function copyLink() {
+		await navigator.clipboard.writeText(roomUrl(code)).catch(() => {});
+		toast.success('链接已复制');
+	}
+
+	async function close() {
+		try {
+			await api('DELETE', `/join-codes/${code}`);
+			await voice.leave();
+			toast.success(info?.kind === 'temp' ? '房间已关闭' : '访客链接已作废');
+			void goto(resolve('/'));
+		} catch (e) {
+			toast.error(e instanceof ApiError ? e.message : '没能关闭');
+		}
+	}
+
+	// 成员可以踢访客；能管理这个口令的人可以踢所有人（后端会再校验）
+	const canKick = (p: Peer) => mode === 'member' && (p.kind === 'guest' || !!info?.can_manage);
+</script>
+
+{#if missing}
+	<main class="grid h-full place-items-center bg-bg-0 p-4 text-center">
+		<div class="flex flex-col items-center gap-4">
+			<p class="text-text-2">房间不存在或已经关闭</p>
+			<a href={resolve('/')} class="text-[13px] text-text-3 hover:text-text-1">回到首页</a>
+		</div>
+	</main>
+{:else if info && mode === 'form'}
+	<AuthCard title={info.title} action="进入房间" submit={joinAsGuest} {busy} {error}>
+		{#if info.needs_password}
+			<Field
+				id="room-password"
+				label="房间密码"
+				type="password"
+				bind:value={password}
+				autocomplete="off"
+				required
+			/>
+		{/if}
+		<Field id="nickname" label="昵称" bind:value={nickname} maxlength={24} required />
+	</AuthCard>
+{:else if info}
+	<div class="flex h-full flex-col bg-bg-0">
+		<header class="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-bg-1 px-3">
+			{#if mode === 'member'}
+				<IconButton
+					label="回到社区"
+					class="size-8 [&_svg]:size-4"
+					onclick={() => goto(resolve('/'))}
+				>
+					<ArrowLeft />
+				</IconButton>
+			{/if}
+			<span class="truncate font-medium">{info.title}</span>
+			<button
+				class="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-mono text-[13px] text-text-3 hover:bg-bg-3 hover:text-text-1"
+				aria-label="复制房间链接"
+				onclick={copyLink}
+			>
+				{formatCode(code)}
+				<Copy class="size-3.5" />
+			</button>
+			<span class="flex-1"></span>
+			{#if mode === 'guest' && session.registration !== 'closed'}
+				<Button variant="ghost" size="sm" onclick={() => (upgrading = true)}>注册并保留</Button>
+			{/if}
+			{#if info.can_manage}
+				<IconButton
+					label={info.kind === 'temp' ? '关闭房间' : '作废访客链接'}
+					class="size-8 hover:text-danger [&_svg]:size-4"
+					onclick={close}
+				>
+					<X />
+				</IconButton>
+			{/if}
+		</header>
+
+		<main class="flex min-h-0 flex-1 flex-col bg-bg-2">
+			<section class="min-h-0 flex-1">
+				{#if inRoom && !showSettings}
+					<Stage {canKick} />
+				{:else}
+					<div class="grid h-full place-items-center overflow-y-auto">
+						<div class="flex w-full max-w-[420px] flex-col">
+							<DeviceCheck />
+							{#if !inRoom}
+								<Button class="mx-6 h-10" disabled={voice.phase === 'connecting'} onclick={enter}>
+									{voice.phase === 'connecting' ? '正在进入…' : '进入语音'}
+								</Button>
+							{/if}
+						</div>
+					</div>
+				{/if}
+			</section>
+			<ControlBar>
+				{#snippet extra()}
+					{#if inRoom}
+						<IconButton label="语音设置" onclick={() => (showSettings = !showSettings)}>
+							<Settings2 />
+						</IconButton>
+					{/if}
+				{/snippet}
+			</ControlBar>
+		</main>
+	</div>
+	{#if guest}
+		<UpgradeDialog
+			bind:open={upgrading}
+			nickname={guest.nickname}
+			done={() => {
+				guest = null;
+				toast.success('注册好了，下次直接登录');
+			}}
+		/>
+	{/if}
+{/if}

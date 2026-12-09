@@ -17,6 +17,7 @@ import (
 	"lumospeak/server/internal/auth"
 	"lumospeak/server/internal/bootstrap"
 	"lumospeak/server/internal/config"
+	"lumospeak/server/internal/guest"
 	"lumospeak/server/internal/httpx"
 	"lumospeak/server/internal/lk"
 	"lumospeak/server/internal/presence"
@@ -160,7 +161,8 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 		return nil, fmt.Errorf("livekit keys: %w", err)
 	}
 	spaceSvc := &space.Service{St: st, Keys: keys}
-	pres := presence.New(keys, &lk.RoomService{URL: cfg.LiveKitURL, Keys: keys}, spaceSvc.Resolve)
+	rooms := &lk.RoomService{URL: cfg.LiveKitURL, Keys: keys}
+	pres := presence.New(keys, rooms, spaceSvc.Resolve)
 	pres.Hub.Auth = space.WSAuth{S: spaceSvc}
 	spaceSvc.Presence = pres
 	if err := spaceSvc.EnsureDefault(ctx); err != nil {
@@ -174,6 +176,9 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 		Hooks: auth.Hooks{OwnerCreated: spaceSvc.CreateDefault, UserJoined: spaceSvc.JoinAll},
 	}
 
+	guestSvc := &guest.Service{St: st, Auth: authSvc, Space: spaceSvc, Keys: keys, Rooms: rooms, Presence: pres}
+	go guestSvc.Janitor(ctx)
+
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/healthz", func(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version})
@@ -181,6 +186,7 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 	api.HandleFunc("POST /api/hooks/livekit", pres.HandleWebhook)
 	authSvc.Routes(api)
 	spaceSvc.Routes(api)
+	guestSvc.Routes(api)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "接口不存在")
 	})

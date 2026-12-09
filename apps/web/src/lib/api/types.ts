@@ -53,3 +53,30 @@ export interface Invite {
 	used_count: number;
 	expires_at: number | null;
 }
+
+export interface JoinInfo {
+	code: string;
+	title: string;
+	kind: 'temp' | 'channel';
+	needs_password: boolean;
+	member_count: number;
+	expires_at: number;
+	can_manage: boolean;
+}
+
+export interface JoinCode {
+	code: string;
+	title: string;
+	kind: 'temp' | 'channel';
+	needs_password: boolean;
+	max_guests: number;
+	expires_at: number;
+}
+
+export interface GuestInfo {
+	id: string;
+	nickname: string;
+	code: string;
+	title: string;
+	perms: { speak: boolean; chat: boolean; screen: boolean; music: boolean };
+}

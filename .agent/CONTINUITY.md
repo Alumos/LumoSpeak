@@ -6,6 +6,8 @@
 - 2026-12-09T13:24Z [CODE] M0 代码完成；下一步：用户建 GitHub 仓库并推送 → CI 验证镜像构建 → VPS 上 docker compose up -d 验收 M0 → 开始 M1（默认社区/语音频道、rtc-token、webhook→/ws、试音页）。
 - 2026-12-09T14:12Z [USER] 授权自主推进：每个里程碑测完自动进入下一个；本地调试用 ego-lite 浏览器（仅访问 localhost，不用于 GitHub）。
 - 2026-12-09T14:12Z [CODE] M1 代码完成并提交；下一步：用户处理 ego-lite 麦克风权限框后，完成浏览器内双人同房联调 → 进入 M2（访客直连）。
+- 2026-12-09T14:45Z [USER] M1 通话验收放到 VPS；继续 M2。
+- 2026-12-09T14:45Z [CODE] M2 代码完成并提交；下一步：用户处理 ego-lite 中 [::1]:5173 的麦克风权限框后补完浏览器验证（成员房间页、关闭房间、登录页两卡片、toast 被对话框遮罩盖住的问题）→ 进入 M3。
 
 ## [DECISIONS]
 - 2026-12-09T12:40Z [USER] 采纳架构：LiveKit SFU（自托管）+ Go lumo-api（SQLite）+ Go lumo-bot + SvelteKit SPA + ~~Caddy~~（13:20Z 取消，见下）；详见 docs/01-architecture.md。
@@ -30,6 +32,7 @@
 - 2026-12-09T13:24Z [CODE] M0 实现取舍：Bot 镜像与 compose 服务推迟到 M4；登录接口（含限流）提前到 M0；/api/healthz 与 /api/hooks/* 一样在明文 HTTP 下不跳转；SPA 回退页为 200.html；运行镜像 distroless/static-debian13 以 root 运行（bind mount 可写）；compose 中 GH_OWNER 为唯一必填变量。
 - 2026-12-09T13:24Z [CODE] 版本固定：LiveKit v1.13.11、Go 1.27、Node 26（LTS）、pnpm 12.28.0、SvelteKit 3.5 / Svelte 5、shadcn-svelte 1.8.2（preset vega）、sqlc v1.31.1、staticcheck 2026.2.2；Actions：checkout/setup-go/setup-node v7、docker/* v4、metadata v6、build-push v7。
 - 2026-12-09T14:12Z [CODE] M1 实现取舍：房间名 ch_<channel_id>、身份 u:<user_id>；默认社区“LumoSpeak”+语音频道“排位冲分/娱乐局”（站长 setup 时创建，旧库启动时补建）；注册后加入全部社区；邀请码 8 位去易混字符、输入不区分大小写；语音门限放在 AudioWorklet（后台标签页不被节流），关门输出静音由 DTX 停发，与闭麦区分；发布 32 kbps（hd 48 kbps）+ DTX + RED；个人语音偏好只存 localStorage；按键说话只在页面有焦点时有效；布局三档断点 960/640。
+- 2026-12-09T14:45Z [CODE] M2 取舍：访客权限暂固定 speak+chat；/guest/join 只建身份，令牌走 /guest/rtc-token；成员凭口令进房免密码；踢访客任何有权进房的成员可做，踢成员需管理员/创建者；作废临时房间口令即 DeleteRoom；Janitor 每分钟检查临时房间（last_active_at 持久化，重启不误删）；匿名建临时房间开关推迟到 M3。
 
 ## [PROGRESS]
 - 2026-12-09T12:40Z [TOOL] 新增 README.md、AGENTS.md、docs/01–06（共约 900 行）；仓库仍非 git 仓库，无代码。
@@ -42,6 +45,7 @@
 - 2026-12-09T13:24Z [TOOL] 验证：make check 全绿（prettier、eslint、svelte-check 0 错、vitest 3/3、gofmt、vet、staticcheck、go test -race 4 包）；本地二进制实测 http→308、HTTPS h2、healthz/XFP 放行、SPA 回退与缓存头、/rtc 502 友好错误、文件权限 600；浏览器（Vite 代理）走通 初始化→主界面→退出→登录。前端 JS 全部 gzip 103.5 KB。
 - 2026-12-09T14:12Z [TOOL] M1 落地：后端 internal/lk（手写 JWT/webhook 校验/Twirp RoomService）、presence（webhook→内存在线表、启动重建、/ws Hub）、space（默认社区、spaces/channels/rtc-token、Resolver、WS 鉴权）、auth/register.go（注册、邀请码 CRUD、Hooks）；前端 lib/audio（gate worklet、MicGraph、prefs、rAF 电平 attachment）、lib/rtc/session.svelte.ts（唯一引用 livekit-client 2.26.2）、api/ws.ts、stores/spaces、voice/{Avatar,ChannelTree,DeviceCheck,Stage}、/register；deploy livekit webhook 启用，新增 livekit.dev.yaml。
 - 2026-12-09T14:12Z [TOOL] 验证：make check 全绿（含新增 TestM1Flow 端到端集成测试：setup→默认社区→邀请→注册→一次性邀请不可复用→成员不能建邀请→rtc-token 声明校验→伪造 webhook 404→webhook 推送 voice.state→频道快照）；本机 LiveKit 1.13.11（.cache/bin，127.0.0.1+lo0）下 lumo 启动 ListRooms 200、补建默认社区；ego-lite 中注册 tester_a 成功，试音页合成音频驱动电平/门限正常。
+- 2026-12-09T14:45Z [TOOL] M2 落地：迁移 00003（join_codes、guests）、queries/guests.sql；internal/guest（口令查询、建房、频道口令、作废、踢人、访客 join/session/rtc-token/leave/upgrade、Janitor）；auth 导出 CreateAccount/StartSession/RandomCode/NormalizeCode/HashToken/AllowRegister；ratelimit.Backoff；lk.DeleteRoom/UpdateParticipant；前端 /r/[code]、ControlBar、RoomDialog、UpgradeDialog、登录页“加入房间”卡片、Stage 访客标记与踢人。TestM2Guests + TestBackoff 通过，make check 全绿。
 
 ## [DISCOVERIES]
 - 2026-12-09T12:07Z [ASSUMPTION] 浏览器失焦无法捕获全局热键 → 网页版默认语音激活，按键说话需 M6 Tauri 桌面壳。
@@ -57,6 +61,7 @@
 - 2026-12-09T14:12Z [TOOL] ego-browser 的 Page.addScriptToEvaluateOnNewDocument 只在当次脚本的 CDP 会话内有效，下一次脚本 reload 后失效 → 页面调用真实 getUserMedia 弹出麦克风权限框，任务空间交由用户控制（id 3）。应在同一次脚本内、点击前用 evaluate 覆盖。
 - 2026-12-09T14:12Z [TOOL] 窄于 960px 时原布局隐藏整个频道栏导致无法进房（ego-lite 窗口约 906px 暴露）；已改三档断点。
 - 2026-12-09T14:25Z [TOOL] 用户允许麦克风后重试进房：信令成功、ICE 失败（客户端报 could not establish pc connection，LiveKit SIGNAL_SOURCE_CLOSE）。原因：本机 LiveKit 限定 127.0.0.1/lo0，Chromium 不使用回环地址建立 WebRTC 媒体连接。浏览器内实际通话需在 VPS 或经用户同意的本地方案上验证。M1 提交 07dc3b1 CI 全绿。
+- 2026-12-09T14:45Z [TOOL] 对访客房间页 reload 会重新挂载试音页并调用真实 getUserMedia；合成麦克风覆盖必须在 reload 前用 Page.addScriptToEvaluateOnNewDocument（同一脚本内）注册，否则会弹权限框（space 4 再次交给用户）。RoomDialog 自动复制链接会写入用户系统剪贴板，测试中应避免。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。
@@ -64,3 +69,4 @@
 - 2026-12-09T13:36Z [USER] 授权创建仓库 → [TOOL] gh 创建私有仓库 https://github.com/Alumos/LumoSpeak 并推送 main；镜像 ghcr.io/alumos/lumospeak（私有，VPS 需 docker login ghcr.io）。首个 CI/release 运行结果见下一条。
 - 2026-12-09T13:42Z [TOOL] 首次 CI 全绿（web/go/image）；release 推送 ghcr.io/alumos/lumospeak:latest 与 sha-188d907（amd64+arm64 manifest list）。M0 剩余验收：VPS 上 docker compose up -d、CDN 回源。
 - 2026-12-09T14:12Z [TOOL] M1 代码完成、全部检查通过；未验证：浏览器内两人同房实际通话（被麦克风权限框中断，等用户处理）、两城市 30 分钟验收。
+- 2026-12-09T14:45Z [TOOL] M2 代码完成、全部检查通过；未验证：浏览器内成员房间页/关闭房间/登录页卡片（被权限框中断）、VPS 上 ≤20 秒进房验收。

@@ -9,7 +9,8 @@
 		error = '',
 		action,
 		children,
-		footer
+		footer,
+		standalone = true
 	}: {
 		title: string;
 		submit: () => void;
@@ -18,10 +19,11 @@
 		action: string;
 		children: Snippet;
 		footer?: Snippet;
+		standalone?: boolean;
 	} = $props();
 </script>
 
-<main class="grid min-h-full place-items-center bg-bg-0 p-4">
+{#snippet card()}
 	<form
 		class="flex w-full max-w-[360px] flex-col gap-4 rounded-card border border-line bg-bg-1 p-6"
 		onsubmit={(e) => {
@@ -44,4 +46,10 @@
 		{/if}
 		{@render footer?.()}
 	</form>
-</main>
+{/snippet}
+
+{#if standalone}
+	<main class="grid min-h-full place-items-center bg-bg-0 p-4">{@render card()}</main>
+{:else}
+	{@render card()}
+{/if}

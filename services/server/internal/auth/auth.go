@@ -195,7 +195,7 @@ func (s *Service) handleSetup(w http.ResponseWriter, r *http.Request) {
 	if err := bootstrap.RemoveSetupToken(s.DataDir); err != nil {
 		slog.Warn("remove setup token", "err", err)
 	}
-	if err := s.startSession(w, r, u.ID); err != nil {
+	if err := s.StartSession(w, r, u.ID); err != nil {
 		internal(w, err)
 		return
 	}
@@ -239,7 +239,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusUnauthorized, "bad_credentials", "用户名或密码不对，再试一次")
 		return
 	}
-	if err := s.startSession(w, r, row.ID); err != nil {
+	if err := s.StartSession(w, r, row.ID); err != nil {
 		internal(w, err)
 		return
 	}
@@ -274,7 +274,8 @@ func validateAccount(req *setupReq) (code, msg string) {
 	return "", ""
 }
 
-func (s *Service) startSession(w http.ResponseWriter, r *http.Request, userID string) error {
+// StartSession 创建会话并写入 lumo_s Cookie。
+func (s *Service) StartSession(w http.ResponseWriter, r *http.Request, userID string) error {
 	tok := bootstrap.RandomToken(32)
 	now := s.now()
 	ua := r.UserAgent()
@@ -347,3 +348,6 @@ func Require(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// HashToken 返回令牌的存储形式（SHA-256），会话和访客令牌通用。
+func HashToken(t string) string { return hashToken(t) }

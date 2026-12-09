@@ -66,3 +66,16 @@ func (s *RoomService) RemoveParticipant(ctx context.Context, room, identity stri
 	return s.call(ctx, "RemoveParticipant", VideoGrant{RoomAdmin: true, Room: room},
 		map[string]string{"room": room, "identity": identity}, &out)
 }
+
+// DeleteRoom 关闭房间并断开所有人。
+func (s *RoomService) DeleteRoom(ctx context.Context, room string) error {
+	var out struct{}
+	return s.call(ctx, "DeleteRoom", VideoGrant{RoomCreate: true}, map[string]string{"room": room}, &out)
+}
+
+// UpdateParticipant 修改参与者的显示名和元数据（身份不能改）。
+func (s *RoomService) UpdateParticipant(ctx context.Context, room, identity, name, metadata string) error {
+	var out struct{}
+	return s.call(ctx, "UpdateParticipant", VideoGrant{RoomAdmin: true, Room: room},
+		map[string]string{"room": room, "identity": identity, "name": name, "metadata": metadata}, &out)
+}

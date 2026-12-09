@@ -20,6 +20,17 @@ type Channel struct {
 	CreatedAt    int64
 }
 
+type Guest struct {
+	ID        string
+	JoinCode  string
+	Nickname  string
+	TokenHash string
+	Ip        string
+	CreatedAt int64
+	ExpiresAt int64
+	KickedAt  sql.NullInt64
+}
+
 type Invite struct {
 	Code      string
 	CreatedBy string
@@ -34,6 +45,22 @@ type InviteUse struct {
 	Code   string
 	UserID string
 	UsedAt int64
+}
+
+type JoinCode struct {
+	Code         string
+	PwHash       sql.NullString
+	TargetKind   string
+	ChannelID    sql.NullString
+	RoomName     string
+	Title        string
+	CreatedBy    sql.NullString
+	MaxGuests    int64
+	GuestPerms   string
+	ExpiresAt    int64
+	RevokedAt    sql.NullInt64
+	LastActiveAt int64
+	CreatedAt    int64
 }
 
 type Session struct {

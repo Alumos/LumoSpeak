@@ -1,9 +1,13 @@
 <script lang="ts">
-	import { MicOff, Volume2 } from '@lucide/svelte';
+	import { MicOff, UserPlus, Volume2 } from '@lucide/svelte';
+	import type { Channel } from '#lib/api/types.js';
 	import Avatar from './Avatar.svelte';
 	import { spaces } from '#lib/stores/spaces.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
 	import { level } from '#lib/audio/level.js';
+
+	// 社区管理员可以为语音频道生成访客链接
+	let { onInvite }: { onInvite?: (ch: Channel) => void } = $props();
 
 	const inRoom = (channelId: string) => voice.channelId === channelId && voice.phase !== 'idle';
 	const mutedIn = (identity: string) => voice.peers.find((p) => p.identity === identity)?.micMuted;
@@ -14,17 +18,30 @@
 		{@const here = inRoom(ch.id)}
 		{@const people = ch.participants ?? []}
 		<li>
-			<button
-				class="group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-text-2 hover:bg-bg-3 hover:text-text-1 data-[here]:bg-bg-3 data-[here]:text-text-1"
-				data-here={here || undefined}
-				onclick={() => void voice.join(ch.id)}
-			>
-				<Volume2 class="size-4 shrink-0 text-text-3" />
-				<span class="flex-1 truncate">{ch.name}</span>
-				{#if ch.user_limit > 0}
-					<span class="text-[12px] text-text-3 tabular-nums">{people.length}/{ch.user_limit}</span>
+			<div class="group relative">
+				<button
+					class="group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-text-2 hover:bg-bg-3 hover:text-text-1 data-[here]:bg-bg-3 data-[here]:text-text-1"
+					data-here={here || undefined}
+					onclick={() => void voice.join(ch.id)}
+				>
+					<Volume2 class="size-4 shrink-0 text-text-3" />
+					<span class="flex-1 truncate">{ch.name}</span>
+					{#if ch.user_limit > 0}
+						<span class="text-[12px] text-text-3 tabular-nums">
+							{people.length}/{ch.user_limit}
+						</span>
+					{/if}
+				</button>
+				{#if onInvite}
+					<button
+						class="absolute top-1 right-1 grid size-6 place-items-center rounded text-text-3 opacity-0 group-hover:opacity-100 hover:bg-bg-2 hover:text-text-1 focus-visible:opacity-100"
+						aria-label="邀请访客"
+						onclick={() => onInvite(ch)}
+					>
+						<UserPlus class="size-3.5" />
+					</button>
 				{/if}
-			</button>
+			</div>
 			{#if people.length}
 				<ul class="mb-1 flex flex-col">
 					{#each people as m (m.identity)}
