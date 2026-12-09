@@ -97,6 +97,15 @@ type Setting struct {
 	Value string
 }
 
+type SettingsAudit struct {
+	ID        string
+	Key       string
+	OldValue  string
+	NewValue  string
+	ChangedBy sql.NullString
+	ChangedAt int64
+}
+
 type Space struct {
 	ID        string
 	Name      string
