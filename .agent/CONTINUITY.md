@@ -50,5 +50,7 @@
 - 2026-12-09T13:20Z [TOOL] 内置浏览器拒绝自签名证书（无法绕过，也不应绕过）→ 本地 UI 验证走 Vite 开发服务器代理；预览面板启动的进程无权访问 ~/Documents，Vite 需由 shell 启动。
 
 ## [OUTCOMES]
-- 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：Docker 镜像构建（交给 CI）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。
+- 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。
 - 2026-12-09T13:33Z [TOOL] git init（分支 main），首次提交 40bd176（93 个文件，已确认无密钥/缓存/数据入库）；尚无远程仓库，未推送。
+- 2026-12-09T13:36Z [USER] 授权创建仓库 → [TOOL] gh 创建私有仓库 https://github.com/Alumos/LumoSpeak 并推送 main；镜像 ghcr.io/alumos/lumospeak（私有，VPS 需 docker login ghcr.io）。首个 CI/release 运行结果见下一条。
+- 2026-12-09T13:42Z [TOOL] 首次 CI 全绿（web/go/image）；release 推送 ghcr.io/alumos/lumospeak:latest 与 sha-188d907（amd64+arm64 manifest list）。M0 剩余验收：VPS 上 docker compose up -d、CDN 回源。
