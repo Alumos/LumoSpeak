@@ -1,0 +1,49 @@
+# 生产部署：把本文件、livekit.yaml、.env 放在 VPS 同一目录，执行 docker compose up -d。
+# 对外只发布 7881/tcp（lumo-server）和 7881/udp（LiveKit 语音）。
+name: lumospeak
+
+x-logging: &logging # 日志轮转：每个容器最多 3 × 10 MB
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-image: &image ghcr.io/${GH_OWNER:?在 .env 中设置 GH_OWNER（GitHub 用户名或组织名，小写）}/lumospeak:${TAG:-latest}
+
+services:
+  lumo-init: # 一次性：补齐 data/ 中缺失的密钥和自签名证书，然后退出
+    image: *image
+    command: ["init"]
+    env_file: { path: .env, required: false }
+    volumes: ["./data:/data"]
+    logging: *logging
+
+  lumo-server:
+    image: *image
+    restart: unless-stopped
+    ports: ["7881:7881/tcp"]
+    env_file: { path: .env, required: false }
+    environment:
+      LUMO_DATA: /data
+      LIVEKIT_INTERNAL_URL: http://livekit:7880 # 容器内部地址，不对外
+    volumes: ["./data:/data"]
+    healthcheck:
+      test: ["CMD", "/lumo", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+    depends_on:
+      lumo-init: { condition: service_completed_successfully }
+
+  livekit:
+    image: livekit/livekit-server:${LIVEKIT_TAG:-v1.13.11} # 固定版本，升级前看上游 changelog
+    restart: unless-stopped
+    ports: ["7881:7881/udp"]
+    command: ["--config", "/etc/livekit.yaml", "--key-file", "/data/livekit-keys.yaml"]
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+      - ./data:/data:ro
+    logging: *logging
+    depends_on:
+      lumo-init: { condition: service_completed_successfully }
+
+  # lumo-bot（音乐机器人）在 M4 加入。

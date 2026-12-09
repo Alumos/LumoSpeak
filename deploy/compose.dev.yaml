@@ -1,0 +1,61 @@
+# 容器内开发环境（宿主机无需安装 Node/Go）。
+#   docker compose -f deploy/compose.dev.yaml up -d                     # 后端 + LiveKit + Vite
+#   docker compose -f deploy/compose.dev.yaml run --rm go-dev make go-check
+#   docker compose -f deploy/compose.dev.yaml run --rm web-dev sh -c 'npm i -g pnpm@12.28.0 && pnpm install && pnpm lint && pnpm check && pnpm test'
+# 浏览器打开 http://localhost:5173（Vite 代理 /api /ws /rtc 到 lumo-server）。
+name: lumospeak-dev
+
+x-go: &go
+  image: golang:1.27 # Debian 版：go test -race 需要 cgo/gcc
+  working_dir: /src
+  volumes:
+    - ..:/src
+    - gomod:/go/pkg/mod
+    - gobuild:/root/.cache/go-build
+  environment:
+    GOTOOLCHAIN: local
+    GOFLAGS: -modcacherw
+
+services:
+  go-dev: # 一次性命令容器
+    <<: *go
+    profiles: [tools]
+    command: ["make", "go-check"]
+
+  lumo-server:
+    <<: *go
+    command: ["go", "run", "./services/server/cmd/lumo", "server"]
+    ports: ["7881:7881/tcp"]
+    environment:
+      GOTOOLCHAIN: local
+      GOFLAGS: -modcacherw
+      LUMO_DATA: /data
+      LIVEKIT_INTERNAL_URL: http://livekit:7880
+    volumes:
+      - ..:/src
+      - gomod:/go/pkg/mod
+      - gobuild:/root/.cache/go-build
+      - devdata:/data
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    # 开发模式使用内置密钥 devkey/secret（M1 起 lumo-server 在开发环境读取同一对密钥）。
+    command: ["--dev", "--bind", "0.0.0.0", "--node-ip", "127.0.0.1", "--udp-port", "7881"]
+    ports: ["7881:7881/udp"]
+
+  web-dev:
+    image: node:26-alpine
+    working_dir: /src/apps/web
+    command: ["sh", "-c", "npm i -g pnpm@12.28.0 >/dev/null && pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0 --port 5173"]
+    ports: ["5173:5173"]
+    environment:
+      LUMO_DEV_BACKEND: https://lumo-server:7881
+    volumes:
+      - ..:/src
+      - webmodules:/src/apps/web/node_modules # 与宿主机的 node_modules 隔离（原生二进制平台不同）
+
+volumes:
+  gomod:
+  gobuild:
+  devdata:
+  webmodules:

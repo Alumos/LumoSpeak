@@ -1,0 +1,19 @@
+# 复制为 livekit.yaml。键名已对照 livekit/livekit v1.13 源码（pkg/config、mediatransportutil/rtcconfig）核实。
+# 密钥不写在这里：由 lumo init 生成 data/livekit-keys.yaml，经 --key-file 传入。
+port: 7880 # 信令/API，只在 compose 内部网络可见，经 lumo-server 的 /rtc 转发
+rtc:
+  udp_port: 7881 # 语音走单个 UDP 端口（UDP mux）；不要同时设置 port_range_start/end
+  tcp_port: 0 # 关闭 ICE-TCP：对外的 TCP 7881 属于 lumo-server（默认值 7881 会冲突）
+  use_external_ip: true # 通过 STUN 获取 VPS 公网 IP 并告诉浏览器
+  # node_ip: 203.0.113.10 # STUN 不可用时手动指定公网 IP
+turn:
+  enabled: false
+room:
+  empty_timeout: 300
+logging:
+  level: info
+# M1 启用（lumo-server 届时实现 /api/hooks/livekit；api_key 必须与 livekit-keys.yaml 中的键名 lumo 一致）：
+# webhook:
+#   api_key: lumo
+#   urls:
+#     - http://lumo-server:7881/api/hooks/livekit

@@ -1,0 +1,128 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn-svelte/tailwind.css';
+@import '@fontsource-variable/inter';
+
+@custom-variant dark (&:is(.dark *));
+
+/* LumoSpeak 深色主题令牌（docs/03-ui-design.md §2.1）。浅色主题沿用同一组语义名，后续补充。 */
+:root {
+	color-scheme: dark;
+
+	--bg-0: #0b0c10;
+	--bg-1: #111318;
+	--bg-2: #171a21;
+	--bg-3: #1e222b;
+	--line: rgb(255 255 255 / 0.06);
+	--line-strong: rgb(255 255 255 / 0.12);
+	--text-1: #e8e9ed;
+	--text-2: #9a9da8;
+	--text-3: #6b6f7a;
+
+	--brand: #7f77dd;
+	--speak: #1d9e75;
+	--warn: #ef9f27;
+	--danger: #e24b4a;
+	--music: #d4537e;
+
+	/* shadcn-svelte 语义变量映射到上面的令牌 */
+	--background: var(--bg-2);
+	--foreground: var(--text-1);
+	--card: var(--bg-1);
+	--card-foreground: var(--text-1);
+	--popover: var(--bg-3);
+	--popover-foreground: var(--text-1);
+	--primary: var(--brand);
+	--primary-foreground: #fff;
+	--secondary: var(--bg-3);
+	--secondary-foreground: var(--text-1);
+	--muted: var(--bg-3);
+	--muted-foreground: var(--text-2);
+	--accent: var(--bg-3);
+	--accent-foreground: var(--text-1);
+	--destructive: var(--danger);
+	--border: var(--line);
+	--input: var(--line-strong);
+	--ring: var(--brand);
+
+	--radius: 8px;
+	--radius-card: 12px;
+	--radius-icon: 10px;
+}
+
+@theme inline {
+	--font-sans: 'Inter Variable', 'HarmonyOS Sans SC', system-ui, sans-serif;
+
+	--color-bg-0: var(--bg-0);
+	--color-bg-1: var(--bg-1);
+	--color-bg-2: var(--bg-2);
+	--color-bg-3: var(--bg-3);
+	--color-line: var(--line);
+	--color-line-strong: var(--line-strong);
+	--color-text-1: var(--text-1);
+	--color-text-2: var(--text-2);
+	--color-text-3: var(--text-3);
+	--color-brand: var(--brand);
+	--color-speak: var(--speak);
+	--color-warn: var(--warn);
+	--color-danger: var(--danger);
+	--color-music: var(--music);
+
+	--color-ring: var(--ring);
+	--color-input: var(--input);
+	--color-border: var(--border);
+	--color-destructive: var(--destructive);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-accent: var(--accent);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-muted: var(--muted);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-secondary: var(--secondary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-primary: var(--primary);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-popover: var(--popover);
+	--color-card-foreground: var(--card-foreground);
+	--color-card: var(--card);
+	--color-foreground: var(--foreground);
+	--color-background: var(--background);
+
+	--radius-sm: calc(var(--radius) * 0.6);
+	--radius-md: var(--radius);
+	--radius-lg: var(--radius);
+	--radius-xl: var(--radius-card);
+	--radius-2xl: calc(var(--radius) * 1.8);
+	--radius-card: var(--radius-card);
+	--radius-icon: var(--radius-icon);
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/50;
+	}
+	html {
+		@apply font-sans;
+		font-size: 14px;
+	}
+	html,
+	body {
+		height: 100%;
+		background: var(--bg-0);
+	}
+	body {
+		@apply text-foreground;
+		-webkit-font-smoothing: antialiased;
+	}
+	:focus-visible {
+		outline-color: var(--brand);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		transition-duration: 0.01ms !important;
+	}
+}

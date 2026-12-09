@@ -1,0 +1,10 @@
+.cache/
+.env
+data/
+node_modules/
+apps/web/build/
+apps/web/.svelte-kit/
+services/server/internal/webui/dist/*
+!services/server/internal/webui/dist/.gitkeep
+/bin/
+.DS_Store

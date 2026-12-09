@@ -1,0 +1,199 @@
+# 04 · 接口与数据
+
+## 1. 数据模型（SQLite）
+
+ID 一律使用 ULID（文本类型，按时间可排序）。时间使用 UTC 毫秒整数。
+
+```sql
+users          (id, username UNIQUE, display_name, avatar_url, pw_hash,
+                site_role  -- owner|admin|member
+                , created_at, disabled_at)
+sessions       (id, user_id, token_hash UNIQUE, ua, ip, created_at, last_seen_at, expires_at)
+invites        (code UNIQUE, created_by, max_uses NULL -- NULL=不限, used_count,
+                expires_at NULL, revoked_at, created_at)
+invite_uses    (code, user_id, used_at)
+
+spaces         (id, name, icon, owner_id, created_at)
+space_members  (space_id, user_id, role -- admin|member, joined_at, PRIMARY KEY(space_id,user_id))
+channels       (id, space_id, kind -- text|voice, name, position, group_name,
+                user_limit, voice_quality -- standard|hd, created_at)
+
+join_codes     (code PRIMARY KEY, pw_hash NULL,
+                target_kind -- temp|channel, channel_id NULL, room_name,
+                title, created_by NULL, max_guests, guest_perms -- JSON,
+                expires_at, revoked_at, created_at)
+guests         (id, join_code, nickname, token_hash UNIQUE, ip, created_at, expires_at, kicked_at)
+
+messages       (id, channel_id NULL, room_name NULL,          -- 二选一
+                author_kind -- user|guest|bot, author_id, body, reply_to,
+                created_at, edited_at, deleted_at)
+reactions      (message_id, author_id, emoji, PRIMARY KEY(message_id,author_id,emoji))
+attachments    (id, message_id, file_path, bytes, width, height, created_at)  -- 聊天图片
+
+sound_clips    (id, space_id, name, icon, file_path, duration_ms, uploaded_by, created_at)
+settings       (key PRIMARY KEY, value)
+               -- registration_mode, allow_anon_temp_rooms,
+               -- 保留与配额（管理后台可调，括号内为默认值，0 表示永久）：
+               -- message_retention_days(180), image_retention_days(30),
+               -- media_quota_mb(1024), image_max_kb(300), sound_clips_per_space(60),
+               -- temp_room_idle_minutes(30), session_ttl_days(30), backup_keep(7)
+settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设置修改记录
+```
+
+### LiveKit 房间命名
+
+| 类型 | room_name |
+| --- | --- |
+| 常驻语音频道 | `ch_<channel_id>` |
+| 临时房间 | `tmp_<join_code>` |
+
+## 2. 身份与令牌
+
+### 2.1 浏览器 ↔ lumo-server
+
+| 主体 | 凭据 | Cookie |
+| --- | --- | --- |
+| 成员 | 会话令牌（32 字节随机数，库中存 SHA-256） | `lumo_s`，HttpOnly、Secure、SameSite=Lax，30 天 |
+| 访客 | 访客令牌（同上） | `lumo_g`，Path=`/api/guest`，12 小时 |
+
+所有写操作要求请求头带 `X-Lumo-CSRF`，取值来自 `GET /api/session` 返回的 csrf 值（双提交校验）。
+
+### 2.2 lumo-server → LiveKit 访问令牌
+
+客户端从 API 拿到短期 JWT（TTL 10 分钟，只用于建立连接；连接期间由 LiveKit 自动刷新）后连接 LiveKit：信令走与当前页面同源的 `wss://<当前地址>/rtc`（IP:7881 或 CDN 域名均可，前端无需配置），媒体按 ICE 候选中的 IP 直连 UDP 7881。
+
+| 身份 | identity | 授权 |
+| --- | --- | --- |
+| 成员 | `u:<user_id>` | `roomJoin`、`canSubscribe`、`canPublish`（来源限 microphone、screen_share、screen_share_audio）、`canPublishData` |
+| 管理员 | `u:<user_id>` | 同上，并在 metadata 标记 `role:admin`；管理操作走 API，不直接使用 `roomAdmin` |
+| 访客 | `guest:<guest_id>` | 由 `guest_perms` 决定；最少为 `roomJoin` + `canSubscribe` |
+| Bot | `bot:dj` | `canPublish`（microphone 来源，立体声）、`canPublishData`、`hidden=false` |
+
+参与者 metadata（JSON）：`{"kind":"user|guest|bot","role":"member|admin","avatar":"...","replay":false}`
+
+## 3. HTTP API
+
+前缀 `/api`，请求和响应均为 JSON。错误格式统一为 `{"error":{"code":"bad_password","message":"密码不对，再试一次"}}`。
+
+### 3.1 账号
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/session` | 当前身份（成员 / 访客 / 匿名）、csrf，以及 `setup_required`（站点是否还没有站长） |
+| POST | `/setup` | `{token, username, display_name?, password}`：用初始化令牌创建站长并登录；已有站长时返回 409 |
+| POST | `/auth/register` | `{username, display_name, password, invite?}` |
+| POST | `/auth/login` | `{username, password}` |
+| POST | `/auth/logout` | 注销当前会话 |
+| GET | `/me/sessions` · DELETE `/me/sessions/{id}` | 设备与会话 |
+| PATCH | `/me` | 修改显示名、头像、密码 |
+
+### 3.2 社区与频道
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/spaces` | 我加入的社区 |
+| POST | `/spaces` · PATCH/DELETE `/spaces/{id}` | |
+| GET | `/spaces/{id}/channels` | 频道树，附带每个语音频道的在线成员快照 |
+| POST | `/spaces/{id}/channels` · PATCH/DELETE `/channels/{id}` | |
+| POST | `/channels/{id}/rtc-token` | 获取进入语音频道的 LiveKit 令牌 |
+| GET | `/channels/{id}/messages?before=<id>&limit=50` | 历史消息 |
+| POST | `/channels/{id}/messages` | 发送消息 |
+
+### 3.3 房间口令与访客
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/rooms` | 成员创建临时房间 `{title?, password?, ttl_hours?, max_guests?, guest_perms?}` → `{code, url, room_name}` |
+| POST | `/channels/{id}/join-codes` | 为常驻频道生成访客口令 |
+| DELETE | `/join-codes/{code}` | 作废口令（在线访客会被立即移出） |
+| GET | `/join/{code}` | 公开接口：`{title, needs_password, member_count}`；口令不存在时也返回统一的 404 |
+| POST | `/guest/join` | `{code, password?, nickname}` → 设置 `lumo_g` Cookie，返回 `{rtc_url, rtc_token, room}` |
+| POST | `/guest/rtc-token` | 访客断线后重新获取令牌 |
+| POST | `/rooms/{room}/kick` | `{identity}` 踢出参与者 |
+
+### 3.4 音效板与 Bot
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET/POST | `/spaces/{id}/sounds` | 列表与上传（multipart） |
+| GET | `/sounds/{id}.ogg` | 文件（长期缓存，可走 CDN） |
+| POST | `/rooms/{room}/bot` | `{action: join|leave|play|pause|skip|seek|volume|reorder, ...}` |
+| GET | `/rooms/{room}/bot` | 播放队列与当前曲目 |
+
+### 3.5 内部接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/hooks/livekit` | LiveKit webhook（完整路径 `/api/hooks/livekit`），由 LiveKit 在 compose 内部网络调用；签名校验失败一律返回 404 |
+| GET | `/healthz` | 健康检查（明文 HTTP 访问也不跳转，供容器健康检查使用） |
+
+## 4. WebSocket `/ws`
+
+成员连接后订阅所在社区；访客连接后只订阅自己的房间。消息信封：`{"t":"<type>","d":{...}}`。
+
+### 服务端 → 客户端
+
+| t | d | 说明 |
+| --- | --- | --- |
+| `hello` | `{me, spaces}` | 连接建立 |
+| `voice.state` | `{room, participants:[{identity,name,avatar,muted}]}` | 频道树中的在线成员（来自 webhook） |
+| `msg.new` / `msg.edit` / `msg.del` | 消息 | |
+| `reaction` | `{message_id, emoji, author_id, on}` | |
+| `channel.update` | 频道变化 | |
+| `bot.state` | `{room, now, queue, paused, volume}` | 播放状态 |
+| `kicked` | `{room, reason}` | 被移出 |
+
+### 客户端 → 服务端
+
+| t | d |
+| --- | --- |
+| `sub` | `{space_id}` |
+| `typing` | `{channel_id}` |
+| `ping` | `{}`（每 25 秒一次，保证在 CDN 后面也能保活） |
+
+> 房间内的高频事件（说话、闭麦、音效触发）不经过 `/ws`，而是直接使用 LiveKit 的房间事件和 data 消息。
+
+### LiveKit data 消息（房间内）
+
+| topic | payload | 可靠性 |
+| --- | --- | --- |
+| `sfx` | `{clip_id}` | reliable |
+| `react` | `{emoji}` 飘屏表情 | lossy |
+| `replay` | `{on}` 回放缓存标记 | reliable |
+
+## 5. 后台任务
+
+lumo-server 进程内的定时任务，不依赖外部 cron：
+
+| 任务 | 频率 | 内容 |
+| --- | --- | --- |
+| 过期清理 | 每小时 | 删除过期的会话、访客、邀请码、房间口令、限流记录；销毁空闲超时的临时房间及其消息 |
+| 保留期清理 | 每小时 | 删除超过 `message_retention_days` 的消息（连同反应和附件）；删除超过 `image_retention_days` 的图片 |
+| 配额清理 | 每小时 | 媒体总量超过 `media_quota_mb` 时按时间从旧到新删除图片 |
+| 孤儿文件 | 每天 | 删除 `data/media` 中没有数据库记录的文件 |
+| 空间回收 | 每天 | `PRAGMA incremental_vacuum`（建库时开启 `auto_vacuum=INCREMENTAL`）、WAL checkpoint |
+| 备份 | 每天 | 在线备份到 `data/backups/`，只保留最近 `backup_keep` 份（默认 7；为 0 时不备份） |
+
+管理后台接口（站长、管理员）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/admin/storage` | 各类数据的占用、条数、当前保留设置、磁盘剩余空间 |
+| POST | `/api/admin/storage/preview` | `{settings}` → 按新设置**预计删除**的条数和字节数（只计算，不删除） |
+| PATCH | `/api/admin/settings` | `{settings, confirm_token?}`；如果会删除数据，必须带上 preview 返回的 `confirm_token`，否则返回 409 |
+| POST | `/api/admin/storage/cleanup` | 立即执行一次清理 |
+| GET | `/api/admin/settings/audit` | 设置修改记录 |
+
+参数越界时（例如消息保留超过 3650 天）返回 400 并附带允许范围。
+
+## 6. 限流
+
+| 对象 | 限制 |
+| --- | --- |
+| `/auth/login` | 每个 IP 每分钟 10 次；每个用户名每分钟 5 次 |
+| `/guest/join` | 每个 IP 每分钟 5 次；每个口令每分钟 20 次；连续失败后指数退避 |
+| `/auth/register` | 每个 IP 每小时 5 次 |
+| 发送消息 | 每个用户每 10 秒 20 条 |
+| 音效触发 | 客户端 2 秒冷却，服务端不参与 |
+
+真实 IP 的取值见 [05-deployment.md](05-deployment.md#63-真实-ip)。

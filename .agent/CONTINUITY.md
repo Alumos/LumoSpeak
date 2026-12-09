@@ -1,0 +1,53 @@
+# LumoSpeak — CONTINUITY
+
+## [PLANS]
+- 2026-12-09T12:07Z [USER] 目标：浏览器端实时语音（射击游戏开黑），小范围私用，类 Discord；极致性能/网络传输、美观、功能多但易用易懂；后续音乐 Bot；docker compose 部署 VPS；GitHub Actions 构建。
+- 2026-12-09T12:40Z [CODE] 设计文档已完成，下一步按 docs/06-roadmap.md 从 M0（骨架 + compose + CI）开始实施。
+- 2026-12-09T13:24Z [CODE] M0 代码完成；下一步：用户建 GitHub 仓库并推送 → CI 验证镜像构建 → VPS 上 docker compose up -d 验收 M0 → 开始 M1（默认社区/语音频道、rtc-token、webhook→/ws、试音页）。
+
+## [DECISIONS]
+- 2026-12-09T12:40Z [USER] 采纳架构：LiveKit SFU（自托管）+ Go lumo-api（SQLite）+ Go lumo-bot + SvelteKit SPA + ~~Caddy~~（13:20Z 取消，见下）；详见 docs/01-architecture.md。
+- 2026-12-09T12:40Z [USER] 采纳 UI：三栏草图（服务器栏 / 频道树内嵌成员 / 语音舞台 + 播放条 + 音效板 + 底部控制条），深色主题；组件库 shadcn-svelte + Lucide；见 docs/03-ui-design.md。
+- 2026-12-09T12:40Z [USER] 需求：支持注册用户 + 无注册“房间号+密码”访客直连。
+- 2026-12-09T12:40Z [ASSUMPTION] 访客实现：统一“房间口令 join_codes”模型，可指向临时房间或常驻语音频道；注册默认邀请码模式；匿名建临时房默认关闭。UNCONFIRMED 细节待实施时与用户确认。
+- ~~2026-12-09T12:40Z [ASSUMPTION] CDN：双域名（lumo 可 CDN / rtc 直连）~~ → 被下一条取代。
+- 2026-12-09T12:55Z [USER] 拒绝双域名，只用一个域名。
+- ~~2026-12-09T12:55Z [ASSUMPTION] 单域名方案：网页、/api、/ws、LiveKit 信令 /rtc 全挂同一域名（Caddy 反代 /rtc* → 127.0.0.1:7880）；媒体按 ICE 候选 IP 直连。模式 A 直连（默认，含 TURN）；模式 B 套 CDN（turn.enabled=false，证书 DNS-01，需 trusted_proxies）。所有容器 host 网络，内部端口绑 127.0.0.1。~~ → 被下一条取代。
+- 2026-12-09T13:20Z [USER] 不用 Caddy/反代；compose 启动后直接访问 VPS_IP:7881 看到 Web UI；之后在云服务商套 CDN 回源到 7881。
+- 2026-12-09T13:20Z [ASSUMPTION] 实现：lumo-api 更名 lumo-server，独占 7881/TCP（内嵌前端、API、/ws、/rtc 反代到 127.0.0.1:7880），首字节识别 HTTP/HTTPS（直连 http 308 跳 https，回环与带 X-Forwarded-Proto 的请求不跳）；默认自签名证书，可挂 CDN 回源证书；LiveKit udp_port=7881、tcp_port=7882 不对外、TURN 默认关；lumo-init 首启生成 LiveKit 密钥/证书/站长初始化令牌；镜像为 lumospeak + lumospeak-bot。原因：浏览器麦克风要求 HTTPS 安全上下文。
+- 2026-12-09T13:35Z [USER] 质疑文档出现 7880/7882 等多余端口，要求只见 7881。
+- 2026-12-09T13:35Z [ASSUMPTION] 取代上条中 host 网络/7882/回环相关部分：改用 compose 内部 bridge 网络，宿主机仅发布 7881/tcp（lumo-server）与 7881/udp（livekit）；LiveKit 7880、Bot 8090 仅容器内服务名互访；livekit.yaml tcp_port: 0 关闭 ICE-TCP（写法 UNCONFIRMED）；webhook 走 http://lumo-server:7881/api/hooks/livekit，靠签名校验，/api/hooks/* 不做 HTTPS 跳转。
+
+- 2026-12-09T13:50Z [USER] 确认：注册默认邀请码，可设使用次数；匿名不能建临时房、音效板本地播放、回放标记均无异议。
+- 2026-12-09T13:50Z [USER] 约束：项目长期运行，服务器不能存太多数据。
+- 2026-12-09T13:50Z [ASSUMPTION] 保留默认值（站长可调）：消息 180 天；图片 WebP≤300KB、30 天、总量 1GB；音效每社区 60 个；日志 3×10MB；备份保留 7 份；URL 点播不落盘；回放仅浏览器内存约 3MB。数值待用户确认。
+- 2026-12-09T14:05Z [USER] 数据保留时间要在管理员后台可调。
+- 2026-12-09T14:05Z [ASSUMPTION] 实现：管理后台“存储”页（站长+管理员）可调消息/图片天数、媒体总量、单图大小、音效数量、临时房间销毁时间、会话有效期、备份份数；调短先 preview 显示删除量，PATCH 需 confirm_token；settings_audit 记录修改；日志轮转仍在 compose（Docker 层面）。
+
+- 2026-12-09T13:00Z [USER] 本机无容器运行时；同意用宿主机已有 go 1.27 / node 26 构建验证，但所有缓存/临时文件必须放在项目内子目录 → scripts/hostenv.sh + .cache/。
+- 2026-12-09T13:24Z [CODE] M0 实现取舍：Bot 镜像与 compose 服务推迟到 M4；登录接口（含限流）提前到 M0；/api/healthz 与 /api/hooks/* 一样在明文 HTTP 下不跳转；SPA 回退页为 200.html；运行镜像 distroless/static-debian13 以 root 运行（bind mount 可写）；compose 中 GH_OWNER 为唯一必填变量。
+- 2026-12-09T13:24Z [CODE] 版本固定：LiveKit v1.13.11、Go 1.27、Node 26（LTS）、pnpm 12.28.0、SvelteKit 3.5 / Svelte 5、shadcn-svelte 1.8.2（preset vega）、sqlc v1.31.1、staticcheck 2026.2.2；Actions：checkout/setup-go/setup-node v7、docker/* v4、metadata v6、build-push v7。
+
+## [PROGRESS]
+- 2026-12-09T12:40Z [TOOL] 新增 README.md、AGENTS.md、docs/01–06（共约 900 行）；仓库仍非 git 仓库，无代码。
+- 2026-12-09T13:20Z [TOOL] docs 全面改为 7881 单端口、无 Caddy 方案；05-deployment.md 重写。
+- 2026-12-09T13:35Z [TOOL] 05/01/04 文档改为内部网络方案，对外端口表只剩 7881 TCP+UDP。
+- 2026-12-09T13:50Z [TOOL] 02 新增第 10 节数据保留；04 新增 invite_uses/attachments 表与后台任务；05 compose 加日志轮转、运维改自动备份；03/06 同步。
+- 2026-12-09T14:05Z [TOOL] 02 第 10 节改为后台可调范围表 + 10.1 存储页；04 加 settings 默认值、settings_audit、admin 接口；05/06 同步。
+
+- 2026-12-09T13:24Z [TOOL] M0 落地：services/server（cmd/lumo: server|init|healthcheck；internal: bootstrap、config、httpx 首字节分流+308+可信代理 IP、auth argon2id/会话/CSRF/setup/login、ratelimit、lk /rtc 反代、store goose+sqlc、webui embed）；apps/web（SvelteKit 3 SPA、深色令牌映射 shadcn、/setup /login / 空壳三栏）；deploy/compose(.dev).yaml、livekit.yaml.example、.env.example；Dockerfile；Makefile；.github/workflows ci.yml/release.yml。docs/01/04/05/06、README、AGENTS.md 已同步。
+- 2026-12-09T13:24Z [TOOL] 验证：make check 全绿（prettier、eslint、svelte-check 0 错、vitest 3/3、gofmt、vet、staticcheck、go test -race 4 包）；本地二进制实测 http→308、HTTPS h2、healthz/XFP 放行、SPA 回退与缓存头、/rtc 502 友好错误、文件权限 600；浏览器（Vite 代理）走通 初始化→主界面→退出→登录。前端 JS 全部 gzip 103.5 KB。
+
+## [DISCOVERIES]
+- 2026-12-09T12:07Z [ASSUMPTION] 浏览器失焦无法捕获全局热键 → 网页版默认语音激活，按键说话需 M6 Tauri 桌面壳。
+- 2026-12-09T12:40Z [ASSUMPTION] WebRTC ICE 候选会暴露 rtc 公网 IP，CDN 无法隐藏源站 IP。
+- 2026-12-09T12:40Z [ASSUMPTION] compose/livekit.yaml 片段（含 --key-file、tcp_port 迁移写法）为草案，键名需在 M0 实施时对照上游官方文档核实（UNCONFIRMED）。
+
+- ~~2026-12-09T12:40Z compose/livekit.yaml 键名 UNCONFIRMED~~ → 2026-12-09T13:10Z [TOOL] 已对照源码核实：`--key-file` 存在（文件 others 权限必须为 0，YAML key: secret）；`tcp_port` 默认 7881，仅当 != 0 时监听 ICE-TCP，故 `tcp_port: 0` 正确；非 dev 模式未设 udp_port 时默认 50000–60000 端口段；`log_level` 已废弃，用 `logging.level`；LiveKit 镜像无 USER（root）。
+- 2026-12-09T13:10Z [TOOL] livekit-client JS 默认信令路径为 `<url>/rtc/v1`（v0 为 `/rtc`），因此 lumo-server 按 `/rtc` 前缀整体转发。
+- 2026-12-09T13:15Z [TOOL] SvelteKit 3 移除 `$lib`，改用 package.json imports `#lib/*`，导入须写完整文件路径（含 .js / index.js）。
+- 2026-12-09T13:12Z [TOOL] shadcn-svelte 1.8.2 CLI 在 Node 26 + HTTP 代理环境下 fetch 失败（node-fetch-native proxy 与 undici 不兼容：invalid onError method）；用 Node 24 运行 CLI 可绕开，未改动任何网络/代理设置。
+- 2026-12-09T13:20Z [TOOL] 内置浏览器拒绝自签名证书（无法绕过，也不应绕过）→ 本地 UI 验证走 Vite 开发服务器代理；预览面板启动的进程无权访问 ~/Documents，Vite 需由 shell 启动。
+
+## [OUTCOMES]
+- 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：Docker 镜像构建（交给 CI）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。
