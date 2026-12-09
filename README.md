@@ -1,49 +1,120 @@
+<div align="center">
+
 # LumoSpeak
 
-浏览器里的低延迟开黑语音。小范围自用，追求连接质量、好看、好玩、好上手。
+**Low-latency voice chat for your squad, right in the browser.**
 
-- 注册用户：自己的社区、频道、文字聊天、音效板、音乐机器人。
-- 临时访客：拿到 **房间号 + 密码**（或一条链接）就能直接进语音，无需注册。
-- 部署：一台 VPS 上执行 `docker compose up -d`，打开 `https://<VPS_IP>:7881` 即可使用；对外只需一个端口号 7881（TCP + UDP），之后可直接套 CDN 回源到 7881。镜像由 GitHub Actions 构建并推送到 GHCR。
+Self-hosted · One port · One `docker compose up`
 
-## 文档
+[![CI](https://github.com/Alumos/LumoSpeak/actions/workflows/ci.yml/badge.svg)](https://github.com/Alumos/LumoSpeak/actions/workflows/ci.yml)
+[![Release](https://github.com/Alumos/LumoSpeak/actions/workflows/release.yml/badge.svg)](https://github.com/Alumos/LumoSpeak/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-7F77DD.svg)](LICENSE)
+[![Image](https://img.shields.io/badge/ghcr.io-alumos%2Flumospeak-1D9E75?logo=docker&logoColor=white)](https://github.com/Alumos/LumoSpeak/pkgs/container/lumospeak)
 
-| 文档 | 内容 |
-| --- | --- |
-| [docs/01-architecture.md](docs/01-architecture.md) | 总体架构、技术选型、媒体链路与延迟预算 |
-| [docs/02-product-spec.md](docs/02-product-spec.md) | 功能需求：账号、访客房间、语音、聊天、音效板、音乐 Bot |
-| [docs/03-ui-design.md](docs/03-ui-design.md) | 界面布局、深色主题配色、组件映射、交互细节 |
-| [docs/04-api-and-data.md](docs/04-api-and-data.md) | 数据模型、HTTP/WS 接口、LiveKit 令牌与权限 |
-| [docs/05-deployment.md](docs/05-deployment.md) | docker compose、端口、域名、CDN 策略、CI/CD |
-| [docs/06-roadmap.md](docs/06-roadmap.md) | 里程碑与验收标准 |
-| [AGENTS.md](AGENTS.md) | 容器化开发约定（给协作者和 AI 助手） |
+**English** · [简体中文](README.zh-CN.md)
 
-## 技术栈速览
+</div>
 
-| 层 | 选型 |
-| --- | --- |
-| 媒体转发 | LiveKit（WebRTC SFU，自托管） |
-| 后端 | Go lumo-server（API + 内嵌前端 + `/rtc` 信令转发，SQLite） |
-| 音乐 Bot | Go（LiveKit server SDK + ffmpeg） |
-| 前端 | SvelteKit（SPA 模式）+ TypeScript + Tailwind + shadcn-svelte |
-| 交付 | Docker Compose + GitHub Actions + GHCR |
+---
 
-## 快速部署
+LumoSpeak is a small, self-hosted voice platform for gaming groups and friends. It pairs a battle-tested WebRTC SFU ([LiveKit](https://livekit.io)) with a single Go binary that serves the web app, the API and the signaling proxy, so a whole deployment fits on one VPS and exposes exactly **one port number**.
+
+> [!NOTE]
+> LumoSpeak is in early development. The deployment skeleton (M0) is done; voice channels land in M1. See the [roadmap](#roadmap).
+
+## Features
+
+- **Built for latency** — Opus with DTX and RED, single-port UDP media straight to your VPS, no TURN detour by default. Target: < 120 ms mouth-to-ear within a region.
+- **One port, no reverse proxy** — `7881/tcp` serves the web app, API, WebSocket and LiveKit signaling (HTTP and HTTPS on the same port); `7881/udp` carries voice.
+- **CDN-friendly** — put any CDN in front of `7881/tcp`; voice keeps flowing directly over UDP, so call quality is unaffected.
+- **Guests without accounts** *(M2)* — share a room code and password (or a link) and friends are talking in under 20 seconds.
+- **Fun stuff** *(M4)* — soundboard, a music bot with auto-ducking, floating reactions.
+- **Bounded storage** — every kind of growing data has a retention period or cap, adjustable from the admin panel, so the data directory doesn't grow forever.
+- **Small footprint** — SQLite, no Redis, no Postgres; a ~15 MB distroless image for amd64 and arm64.
+
+## Quick start
+
+Requirements: a Linux VPS with Docker Compose v2, and `7881/tcp` + `7881/udp` open in your firewall or security group.
 
 ```bash
-# 本机：把部署文件拷到 VPS 上的一个空目录
-scp deploy/compose.yaml <vps>:lumospeak/compose.yaml
-scp deploy/livekit.yaml.example <vps>:lumospeak/livekit.yaml
-scp deploy/.env.example <vps>:lumospeak/.env
-
-# VPS：镜像在 ghcr.io/alumos/lumospeak；仓库私有时镜像也是私有的，需要先登录一次
-echo <PAT(read:packages)> | docker login ghcr.io -u Alumos --password-stdin
-cd lumospeak && docker compose up -d
-docker compose logs lumo-server | grep setup   # 取站长初始化令牌
+mkdir lumospeak && cd lumospeak
+curl -fsSL https://raw.githubusercontent.com/Alumos/LumoSpeak/main/deploy/compose.yaml -o compose.yaml
+curl -fsSL https://raw.githubusercontent.com/Alumos/LumoSpeak/main/deploy/livekit.yaml.example -o livekit.yaml
+curl -fsSL https://raw.githubusercontent.com/Alumos/LumoSpeak/main/deploy/.env.example -o .env
+docker compose up -d
+docker compose logs lumo-server | grep setup_token
 ```
 
-然后打开 `https://<VPS_IP>:7881`，确认一次证书警告，填入令牌即可。安全组放行 7881/TCP 和 7881/UDP。
+Open `https://<VPS_IP>:7881`, accept the self-signed certificate once, and paste the setup token to create the owner account. Plain `http://` requests are redirected to HTTPS automatically, because browsers only allow microphone access in secure contexts.
 
-## 状态
+### Upgrading
 
-M0（骨架）代码完成：同端口 HTTP/HTTPS、`/rtc` 转发、站长初始化、登录、空壳主界面、compose 与 CI。进度见 [docs/06-roadmap.md](docs/06-roadmap.md)。
+```bash
+docker compose pull && docker compose up -d && docker image prune -f
+```
+
+## Configuration
+
+Everything is optional except `GH_OWNER`, which `.env.example` already sets.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `TAG` | `latest` | Image tag: `latest`, `sha-<short>` or `vX.Y.Z` |
+| `LIVEKIT_TAG` | `v1.13.11` | Pinned LiveKit server version |
+| `LUMO_PUBLIC_HOSTS` | — | Extra IPs and hostnames for the self-signed certificate |
+| `LUMO_TLS_CERT` / `LUMO_TLS_KEY` | — | Use your own certificate, for example a CDN origin certificate |
+| `LUMO_TRUSTED_PROXIES` | — | CDN egress CIDRs whose client-IP header is trusted |
+| `LUMO_CLIENT_IP_HEADER` | — | For example `CF-Connecting-IP` |
+
+To put a CDN in front, see the [deployment guide](docs/05-deployment.md#6-套-cdn) (in Chinese).
+
+## Architecture
+
+```
+Browser ──HTTPS/WSS──(CDN?)──► :7881/tcp  lumo-server (Go)
+                                ├─ /          embedded SvelteKit SPA
+                                ├─ /api, /ws  API, realtime events
+                                └─ /rtc  ───► LiveKit signaling (internal network)
+Browser ══UDP (direct)═══════► :7881/udp  LiveKit SFU
+```
+
+| Layer | Stack |
+| --- | --- |
+| Media | LiveKit (self-hosted WebRTC SFU) |
+| Server | Go: `net/http`, SQLite (`modernc.org/sqlite`), goose, sqlc |
+| Web | SvelteKit (SPA), Svelte 5, TypeScript, Tailwind CSS, shadcn-svelte |
+| Delivery | Docker Compose, GitHub Actions, GHCR |
+
+The design documents live in [`docs/`](docs/) (in Chinese): [architecture](docs/01-architecture.md), [product spec](docs/02-product-spec.md), [UI](docs/03-ui-design.md), [API and data](docs/04-api-and-data.md), [deployment](docs/05-deployment.md), [roadmap](docs/06-roadmap.md).
+
+## Development
+
+Everything runs in containers. You don't need Node.js or Go on your machine.
+
+```bash
+docker compose -f deploy/compose.dev.yaml up -d        # server + LiveKit + Vite
+# open http://localhost:5173
+docker compose -f deploy/compose.dev.yaml run --rm go-dev make go-check
+```
+
+If you already have Go 1.27 and Node.js 24+ installed, `scripts/hostenv.sh make check` runs the same checks and keeps every cache inside `.cache/`. See [AGENTS.md](AGENTS.md) for conventions.
+
+## Roadmap
+
+| Milestone | Scope | Status |
+| --- | --- | --- |
+| M0 · Skeleton | Single-port server, setup flow, compose, CI/CD | ✅ Done |
+| M1 · Talk | Communities, voice channels, device check, speaking indicators | 🚧 In progress |
+| M2 · Guests | Room codes, guest links, rate limiting | Planned |
+| M3 · Polish | Text chat, per-user volume, network stats, settings, retention | Planned |
+| M4 · Fun | Soundboard, music bot with ducking | Planned |
+| M5 · More | Screen sharing, 30-second replay, spatial audio | Planned |
+| M6 · Desktop | Tauri shell with global push-to-talk | Planned |
+
+## Contributing
+
+Issues and pull requests are welcome. Please run `make check` (or the container equivalent) before opening a PR, and keep changes consistent with the design documents in `docs/`.
+
+## License
+
+[MIT](LICENSE) © 2026 Alumos
