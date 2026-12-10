@@ -211,8 +211,8 @@ func TestM5ReplayMark(t *testing.T) {
 	var me struct{ User struct{ ID string } }
 	owner.do("GET", "/api/session", nil, &me)
 	var room struct{ Code string }
-	owner.do("POST", "/api/rooms", map[string]any{"password": "abcd"}, &room)
-	rn := "tmp_" + room.Code
+	var rn string
+	room.Code, rn = voiceCode(t, owner, "abcd")
 
 	if code := owner.do("POST", "/api/rooms/"+rn+"/replay", map[string]bool{"on": true}, nil); code != 204 {
 		t.Fatalf("member replay on %d", code)

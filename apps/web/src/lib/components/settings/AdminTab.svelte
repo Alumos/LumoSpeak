@@ -2,7 +2,6 @@
 	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import Row from './Row.svelte';
 	import { api, ApiError } from '#lib/api/client.js';
@@ -96,7 +95,6 @@
 
 	const LABELS: Record<string, string> = {
 		registration_mode: '注册方式',
-		anon_temp_rooms: '匿名开房间',
 		guest_default_perms: '访客默认权限',
 		message_retention_days: '消息保留天数',
 		temp_room_idle_minutes: '临时房间空闲分钟',
@@ -107,7 +105,8 @@
 		image_retention_days: '图片保留天数',
 		media_quota_mb: '图片总量上限',
 		image_max_kb: '单张图片上限',
-		icp: '备案号'
+		icp: '备案号',
+		temp_channel_hours: '临时频道保留小时'
 	};
 	const VALUES: Record<string, string> = {
 		invite: '邀请制',
@@ -177,9 +176,6 @@
 	</Row>
 	<Row label="备案号" hint="显示在登录页底部，留空不显示">
 		<Input class="w-56" maxlength={64} placeholder="京ICP备00000000号" bind:value={draft.icp} />
-	</Row>
-	<Row label="允许未登录的人开房间" hint="每个 IP 每小时 3 次，最长 24 小时">
-		<Switch bind:checked={draft.anon_temp_rooms} />
 	</Row>
 	<Row label="访客默认权限">
 		<ToggleGroup.Root
@@ -281,15 +277,15 @@
 		/>
 		<span class="w-8 text-[13px] text-text-3">KB</span>
 	</Row>
-	<Row label="临时房间" hint="所有人离开后多久销毁">
+	<Row label="临时频道" hint="成员建的频道多久后自动删除">
 		<Input
 			type="number"
 			class="w-20 text-right"
-			min="5"
-			max="1440"
-			bind:value={draft.temp_room_idle_minutes}
+			min="1"
+			max="720"
+			bind:value={draft.temp_channel_hours}
 		/>
-		<span class="w-8 text-[13px] text-text-3">分钟</span>
+		<span class="w-8 text-[13px] text-text-3">小时</span>
 	</Row>
 	<Row label="登录会话" hint={`${num(u.sessions.count)} 个 · 多久不用即过期`}>
 		<Input

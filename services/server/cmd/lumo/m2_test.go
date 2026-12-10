@@ -73,18 +73,14 @@ func TestM2Guests(t *testing.T) {
 	owner := newClient(t, ts)
 	owner.do("POST", "/api/setup", map[string]string{"token": tok, "username": "lumo", "password": "hunter2hunter2"}, nil)
 
-	// 成员开临时房间
-	var room struct {
-		Code, Title, Kind string
-		NeedsPassword     bool `json:"needs_password"`
-	}
-	if code := owner.do("POST", "/api/rooms", map[string]any{"password": "abcd"}, &room); code != 200 || len(room.Code) != 6 || room.Kind != "temp" || !room.NeedsPassword {
-		t.Fatalf("create room %d %+v", code, room)
-	}
-	if code := owner.do("POST", "/api/rooms", map[string]any{"password": "ab"}, nil); code != 400 {
+	// 管理员为语音频道生成带密码的访客口令
+	var room struct{ Code string }
+	var roomName string
+	room.Code, roomName = voiceCode(t, owner, "abcd")
+	voiceID := strings.TrimPrefix(roomName, "ch_")
+	if code := owner.do("POST", "/api/channels/"+voiceID+"/join-codes", map[string]any{"password": "ab"}, nil); code != 400 {
 		t.Fatalf("short room password: %d", code)
 	}
-	roomName := "tmp_" + room.Code
 	pretty := strings.ToLower(room.Code[:3]) + "-" + room.Code[3:]
 
 	g := newClient(t, ts)
@@ -93,7 +89,7 @@ func TestM2Guests(t *testing.T) {
 		NeedsPassword bool `json:"needs_password"`
 		CanManage     bool `json:"can_manage"`
 	}
-	if code := g.do("GET", "/api/join/"+pretty, nil, &info); code != 200 || !info.NeedsPassword || info.CanManage || info.Title != "lumo 的房间" {
+	if code := g.do("GET", "/api/join/"+pretty, nil, &info); code != 200 || !info.NeedsPassword || info.CanManage || info.Title != "排位冲分" {
 		t.Fatalf("info %d %+v", code, info)
 	}
 	if code := g.do("GET", "/api/join/ZZZZZZ", nil, nil); code != 404 {
@@ -124,8 +120,8 @@ func TestM2Guests(t *testing.T) {
 	if anon["kind"] != "anon" {
 		t.Fatalf("guest must not be a member: %v", anon)
 	}
-	if code := g.do("POST", "/api/rooms", map[string]any{}, nil); code != 401 {
-		t.Fatalf("guest creating room %d", code)
+	if code := g.do("POST", "/api/channels/"+voiceID+"/join-codes", map[string]any{}, nil); code != 401 {
+		t.Fatalf("guest creating code %d", code)
 	}
 
 	// 访客进入房间（webhook），成员凭口令拿令牌
@@ -198,8 +194,9 @@ func TestM2Guests(t *testing.T) {
 	if code := g.do("GET", "/api/join/"+room.Code, nil, nil); code != 404 {
 		t.Fatalf("revoked info %d", code)
 	}
-	if !fake.called("DeleteRoom", roomName) {
-		t.Fatalf("DeleteRoom not called: %v", fake.calls)
+	// 撤销频道口令只踢掉凭它进来的访客，频道本身不关
+	if fake.called("DeleteRoom", roomName) || !fake.called("RemoveParticipant", roomName) {
+		t.Fatalf("revoke calls: %v", fake.calls)
 	}
 }
 

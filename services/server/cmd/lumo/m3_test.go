@@ -132,9 +132,10 @@ func TestM3Chat(t *testing.T) {
 		t.Fatalf("ws msg.del %v", d)
 	}
 
-	// 临时房间里访客聊天：走 LiveKit data；成员能读；房间关闭后消息删除
+	// 语音频道里访客聊天：走 LiveKit data；成员能读
 	var room struct{ Code string }
-	owner.do("POST", "/api/rooms", map[string]any{}, &room)
+	var rn string
+	room.Code, rn = voiceCode(t, owner, "")
 	g := newClient(t, ts)
 	g.do("POST", "/api/guest/join", map[string]string{"code": room.Code, "nickname": "路人"}, nil)
 	var gm msg
@@ -145,17 +146,11 @@ func TestM3Chat(t *testing.T) {
 		t.Fatalf("SendData not called: %v", fake.calls)
 	}
 	var roomMsgs []msg
-	owner.do("GET", "/api/rooms/tmp_"+room.Code+"/messages", nil, &roomMsgs)
+	owner.do("GET", "/api/rooms/"+rn+"/messages", nil, &roomMsgs)
 	if len(roomMsgs) != 1 || roomMsgs[0].AuthorName != "路人" {
 		t.Fatalf("room history %+v", roomMsgs)
 	}
 	if code := g.do("GET", "/api/channels/"+text.ID+"/messages", nil, nil); code != 401 {
 		t.Fatalf("guest reading text channel %d", code)
-	}
-	owner.do("DELETE", "/api/join-codes/"+room.Code, nil, nil)
-	var n int
-	st.DB.QueryRow(`SELECT count(*) FROM messages WHERE room_name = ?`, "tmp_"+room.Code).Scan(&n)
-	if n != 0 {
-		t.Fatalf("temp room messages left: %d", n)
 	}
 }

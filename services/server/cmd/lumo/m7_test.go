@@ -188,3 +188,24 @@ func TestM7RoomsAndChannels(t *testing.T) {
 		t.Fatalf("last space %d", code)
 	}
 }
+
+// voiceCode 为第一个房间的第一个语音频道生成访客口令，返回口令和 LiveKit 房间名。
+func voiceCode(t *testing.T, owner *tc, password string) (code, room string) {
+	t.Helper()
+	var spaces []struct{ ID string }
+	owner.do("GET", "/api/spaces", nil, &spaces)
+	var chans []struct{ ID, Kind string }
+	owner.do("GET", "/api/spaces/"+spaces[0].ID+"/channels", nil, &chans)
+	for _, c := range chans {
+		if c.Kind != "voice" {
+			continue
+		}
+		var jc struct{ Code string }
+		if st := owner.do("POST", "/api/channels/"+c.ID+"/join-codes", map[string]string{"password": password}, &jc); st != 200 || jc.Code == "" {
+			t.Fatalf("channel code %d", st)
+		}
+		return jc.Code, "ch_" + c.ID
+	}
+	t.Fatal("no voice channel")
+	return "", ""
+}

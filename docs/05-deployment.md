@@ -38,7 +38,7 @@ docker compose up -d
    - **站长初始化令牌**，输出到日志中
 4. 浏览器打开 `https://<VPS_IP>:7881`，确认一次证书警告。
 5. 页面会进入"初始化站点"。执行 `docker compose logs lumo-server | grep setup` 取出令牌，填入令牌并创建站长账号。
-6. 完成。之后就可以生成邀请码或开临时房间了。
+6. 完成。之后就可以生成邀请码、建房间和频道了。
 
 **用 1Panel 部署：** 容器 → 编排 → 创建编排，粘贴 `deploy/compose.1panel.yaml` 全文。它和 `compose.yaml` 等价，区别只有三点：镜像名和版本直接写死；没有 `.env`，可选项以注释形式写在 `environment` 里；LiveKit 配置通过环境变量 `LIVEKIT_CONFIG` 传入（livekit-server 的 `--config-body`），不需要单独的 `livekit.yaml`。数据在编排目录下的 `./data`，曲库在 `./music`。升级时把三处镜像版本号（如 `v0.1.1`）改成新版本号后重新部署。
 

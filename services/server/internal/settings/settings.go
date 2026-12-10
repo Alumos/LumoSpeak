@@ -28,7 +28,6 @@ type Perms struct {
 // Values 是全部可在管理后台修改的设置。JSON 字段名即 settings 表的 key。
 type Values struct {
 	RegistrationMode     string `json:"registration_mode"`      // invite | open | closed
-	AnonTempRooms        bool   `json:"anon_temp_rooms"`        // 允许未登录的人创建临时房间
 	GuestPerms           Perms  `json:"guest_default_perms"`    // 新口令的访客权限
 	MessageRetentionDays int    `json:"message_retention_days"` // 0 = 永久
 	TempRoomIdleMinutes  int    `json:"temp_room_idle_minutes"`
@@ -135,7 +134,6 @@ func (v Values) kv() map[string]string {
 	perms, _ := json.Marshal(v.GuestPerms)
 	return map[string]string{
 		"registration_mode":      v.RegistrationMode,
-		"anon_temp_rooms":        strconv.FormatBool(v.AnonTempRooms),
 		"guest_default_perms":    string(perms),
 		"message_retention_days": strconv.Itoa(v.MessageRetentionDays),
 		"temp_room_idle_minutes": strconv.Itoa(v.TempRoomIdleMinutes),
@@ -162,9 +160,6 @@ func parse(m map[string]string) Values {
 	}
 	if s, ok := m["icp"]; ok && validICP(s) {
 		v.ICP = s
-	}
-	if b, err := strconv.ParseBool(m["anon_temp_rooms"]); err == nil {
-		v.AnonTempRooms = b
 	}
 	if s, ok := m["guest_default_perms"]; ok {
 		_ = json.Unmarshal([]byte(s), &v.GuestPerms)
@@ -234,7 +229,7 @@ func Diff(a, b Values) []Change {
 	return out
 }
 
-var keys = []string{"registration_mode", "anon_temp_rooms", "guest_default_perms",
+var keys = []string{"registration_mode", "guest_default_perms",
 	"message_retention_days", "temp_room_idle_minutes", "session_ttl_days", "backup_keep", "sound_limit", "bot_control",
 	"image_retention_days", "media_quota_mb", "image_max_kb", "icp", "temp_channel_hours"}
 

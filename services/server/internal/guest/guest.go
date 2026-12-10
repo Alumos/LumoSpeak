@@ -51,7 +51,6 @@ type Service struct {
 	byCode *ratelimit.Limiter // 每个口令每分钟 20 次，防分布式爆破
 	lookup *ratelimit.Limiter // 公开查询口令：每个 IP 每分钟 30 次
 	fails  *ratelimit.Backoff // 连续输错后指数退避
-	anon   *ratelimit.Limiter // 匿名建房：每个 IP 每小时 3 次
 }
 
 // Perms 是访客在房间里能做的事。
@@ -77,7 +76,6 @@ func (s *Service) init() {
 		s.byCode = ratelimit.New(20, time.Minute)
 		s.lookup = ratelimit.New(30, time.Minute)
 		s.fails = ratelimit.NewBackoff(3, 30*time.Second, 15*time.Minute)
-		s.anon = ratelimit.New(3, time.Hour)
 	})
 }
 
@@ -86,7 +84,6 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	member := func(h http.HandlerFunc) http.Handler { return s.Auth.CSRF(auth.Require(h)) }
 	mux.HandleFunc("GET /api/join/{code}", s.handleInfo)
 	mux.Handle("POST /api/join/{code}/rtc-token", member(s.handleMemberToken))
-	mux.Handle("POST /api/rooms", s.Auth.CSRF(http.HandlerFunc(s.handleCreateRoom))) // 匿名建房开关打开时不要求登录
 	mux.Handle("POST /api/rooms/{room}/kick", member(s.handleKick))
 	mux.Handle("POST /api/rooms/{room}/replay", member(s.handleMemberReplay))
 	mux.Handle("GET /api/channels/{id}/join-codes", auth.Require(http.HandlerFunc(s.handleListChannelCodes)))
@@ -303,46 +300,6 @@ func (s *Service) insertCode(ctx context.Context, req codeReq, kind, channelID, 
 	return db.JoinCode{}, errors.New("join code space exhausted")
 }
 
-func (s *Service) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
-	var req codeReq
-	if !httpx.Decode(w, r, &req) {
-		return
-	}
-	u := auth.CurrentUser(r.Context())
-	maxTTL, createdBy := int64(7*24), ""
-	if u == nil {
-		// 未登录：需要站长打开"允许匿名创建临时房间"，并按 IP 限流
-		if s.Settings == nil || !s.Settings.Must(r.Context()).AnonTempRooms {
-			httpx.Error(w, http.StatusUnauthorized, "unauthorized", "登录后才能开房间")
-			return
-		}
-		s.init()
-		if ok, _ := s.anon.Allow(s.Auth.IP.Get(r)); !ok {
-			httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "开房间太频繁了，过一会儿再试")
-			return
-		}
-		maxTTL = 24
-	} else {
-		createdBy = u.ID
-	}
-	if p := req.validate(maxTTL); p != nil {
-		p.Write(w)
-		return
-	}
-	if req.Title == "" {
-		req.Title = "临时房间"
-		if u != nil {
-			req.Title = u.DisplayName + " 的房间"
-		}
-	}
-	jc, err := s.insertCode(r.Context(), req, "temp", "", "", createdBy)
-	if err != nil {
-		internal(w, err)
-		return
-	}
-	httpx.JSON(w, http.StatusOK, toDTO(jc))
-}
-
 // channelAdmin 返回语音频道，并要求当前用户是该社区或站点的管理员。
 func (s *Service) channelAdmin(w http.ResponseWriter, r *http.Request) (db.GetChannelRow, bool) {
 	ctx := r.Context()
@@ -437,6 +394,7 @@ func (s *Service) destroy(ctx context.Context, jc db.JoinCode) error {
 			}
 		}
 	}
+	// 旧版临时房间：M7 起不再创建，这里只为已发出的口令保留到它们过期（最长 7 天）
 	if jc.TargetKind == "temp" && len(s.Presence.Snapshot(jc.RoomName)) > 0 {
 		if err := s.Rooms.DeleteRoom(ctx, jc.RoomName); err != nil {
 			slog.Warn("delete temp room", "room", jc.RoomName, "err", err)

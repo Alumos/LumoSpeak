@@ -33,7 +33,7 @@ attachments    (id, message_id, uploader, ext, bytes, width, height, created_at)
 
 sound_clips    (id, space_id, name, icon, file_path, duration_ms, uploaded_by, created_at)
 settings       (key PRIMARY KEY, value)
-               -- registration_mode, allow_anon_temp_rooms, icp（备案号，空 = 不显示）,
+               -- registration_mode, temp_channel_hours, icp（备案号，空 = 不显示）,
                -- 保留与配额（管理后台可调，括号内为默认值，0 表示永久）：
                -- message_retention_days(180), image_retention_days(30), temp_channel_hours(24),
                -- media_quota_mb(1024), image_max_kb(300), sound_clips_per_space(60),
@@ -46,7 +46,7 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | 类型 | room_name |
 | --- | --- |
 | 常驻语音频道 | `ch_<channel_id>` |
-| 临时房间 | `tmp_<join_code>` |
+| 临时房间（M7 前发出的旧口令，到期后消失） | `tmp_<join_code>` |
 
 ## 2. 身份与令牌
 
@@ -120,9 +120,8 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/rooms` | 站长打开 `anon_temp_rooms` 后未登录也能调用（按 IP 每小时 3 次，有效期最长 24 小时，默认标题"临时房间"，无创建者）。成员创建临时房间 `{title?, password?, ttl_hours?, max_guests?}` → `{code, title, kind, needs_password, max_guests, expires_at}`。口令 6 位；密码 4–32 位或留空；有效期 1–168 小时（默认 24）；访客上限 0–50（0 为不限）；房间名默认"<显示名> 的房间"。新口令的访客权限取自设置 `guest_default_perms`（默认可说话、可聊天） |
 | POST | `/channels/{id}/join-codes` | 为常驻频道生成访客口令（社区管理员或站点管理员）`{password?, ttl_hours?(≤720), max_guests?}`；`GET` 同路径列出有效口令 |
-| DELETE | `/join-codes/{code}` | 作废口令（创建者、社区管理员或站点管理员）：在线访客立即被移出；临时房间连同 LiveKit 房间一起关闭 |
+| DELETE | `/join-codes/{code}` | 作废口令（创建者、社区管理员或站点管理员）：凭它进来的在线访客立即被移出，频道本身不受影响（旧版临时房间连同 LiveKit 房间一起关闭） |
 | GET | `/join/{code}` | 公开接口：`{code, title, kind, needs_password, member_count, expires_at, can_manage}`；口令不存在、过期、作废都返回同一个 404；每个 IP 每分钟 30 次 |
 | POST | `/join/{code}/rtc-token` | 已登录成员凭口令进房（无需密码），身份仍为 `u:<user_id>` |
 | POST | `/guest/join` | `{code, password?, nickname}` → 设置 `lumo_g` Cookie，返回 `{id, nickname, code, title, perms}`；进房令牌另由 `/guest/rtc-token` 获取。昵称 1–24 字 |
@@ -201,7 +200,7 @@ lumo-server 进程内的定时任务，不依赖外部 cron：
 
 | 任务 | 频率 | 内容 |
 | --- | --- | --- |
-| 临时房间 | 每分钟 | 有人在线时刷新 `last_active_at`；到期或连续空闲 `temp_room_idle_minutes`（默认 30）分钟即作废口令并关闭房间 |
+| 临时房间（旧口令） | 每分钟 | 有人在线时刷新 `last_active_at`；到期或连续空闲 `temp_room_idle_minutes`（默认 30）分钟即作废口令并关闭房间 |
 | 过期清理 | 每小时 | 删除过期的访客、房间口令（`guest.Janitor`）；`session_ttl_days` 天未用的会话、已作废/过期/用完的邀请码、一年以前的设置修改记录（`admin.Janitor`，进程启动时也执行一次） |
 | 保留期清理 | 每小时 | 删除超过 `message_retention_days`（默认 180，0 为永久）的消息，反应随之删除 |
 | 图片清理 | 每小时（随设置保存立即一次） | 删除超过 `image_retention_days` 的图片；总量超过 `media_quota_mb` 时从旧到新删；删除一小时内没发出去的上传、库里没有记录的文件；图片删光且没有正文的消息一并删除（界面不留占位） |
@@ -213,7 +212,7 @@ lumo-server 进程内的定时任务，不依赖外部 cron：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/admin/settings` | 全部设置：`registration_mode`、`anon_temp_rooms`、`guest_default_perms`、`message_retention_days`、`temp_room_idle_minutes`、`session_ttl_days`、`backup_keep` |
+| GET | `/api/admin/settings` | 全部设置：`registration_mode`、`temp_channel_hours`、`guest_default_perms`、`message_retention_days`、`temp_room_idle_minutes`、`session_ttl_days`、`backup_keep` |
 | GET | `/api/admin/storage` | `{settings, usage:{messages, sessions, guests, join_codes, invites, users, backups}, db_bytes, data_bytes, disk_free, disk_total}` |
 | POST | `/api/admin/storage/preview` | `{settings}`（可只给部分字段）→ `{messages, message_bytes, sessions, backups, backup_bytes, confirm_token?}`，只计算不删除；会删数据时才有 `confirm_token` |
 | PATCH | `/api/admin/settings` | `{settings, confirm_token?}`，没给的字段保持不变；会删除数据时必须带上 preview 返回的 `confirm_token`（HMAC 绑定这组新设置，进程重启后失效），否则 409 `confirm_required`；保存后立即清理一次，返回 `{settings, changes, cleaned}` |

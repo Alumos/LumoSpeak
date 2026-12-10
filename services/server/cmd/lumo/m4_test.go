@@ -228,14 +228,15 @@ func TestM4Bot(t *testing.T) {
 	kiwi := newClient(t, ts)
 	kiwi.do("POST", "/api/auth/register", map[string]string{"username": "kiwi", "display_name": "Kiwi", "password": "hunter2hunter2", "invite": inv.Code}, nil)
 	var room struct{ Code string }
-	owner.do("POST", "/api/rooms", map[string]any{"password": "abcd"}, &room)
-	rn := "/api/rooms/tmp_" + room.Code + "/bot"
+	var lkRoom string
+	room.Code, lkRoom = voiceCode(t, owner, "abcd")
+	rn := "/api/rooms/" + lkRoom + "/bot"
 
 	// 成员点歌：点歌人以服务端身份为准
 	if code := kiwi.do("POST", rn, map[string]any{"action": "play", "kind": "lib", "ref": " a/b.mp3 ", "by": "冒充"}, nil); code != 200 {
 		t.Fatalf("member play %d", code)
 	}
-	if bot.last.Path != "/rooms/tmp_"+room.Code || bot.last.Body["by"] != "Kiwi" || bot.last.Body["ref"] != "a/b.mp3" {
+	if bot.last.Path != "/rooms/"+lkRoom || bot.last.Body["by"] != "Kiwi" || bot.last.Body["ref"] != "a/b.mp3" {
 		t.Fatalf("forwarded %+v", bot.last)
 	}
 	var st1 struct {
@@ -278,7 +279,7 @@ func TestM4Bot(t *testing.T) {
 	g := newClient(t, ts)
 	g.do("POST", "/api/guest/join", map[string]string{"code": room.Code, "password": "abcd", "nickname": "路人"}, nil)
 	var gs struct{ Control bool }
-	if code := g.do("GET", "/api/guest/bot", nil, &gs); code != 200 || gs.Control || bot.last.Path != "/rooms/tmp_"+room.Code {
+	if code := g.do("GET", "/api/guest/bot", nil, &gs); code != 200 || gs.Control || bot.last.Path != "/rooms/"+lkRoom {
 		t.Fatalf("guest state %d %+v", code, gs)
 	}
 	if code := g.do("POST", "/api/guest/bot", map[string]any{"action": "skip"}, nil); code != 403 {
@@ -294,10 +295,10 @@ func TestM4Bot(t *testing.T) {
 	// 默认访客权限打开点歌后，新口令的访客可以控制
 	owner.do("PATCH", "/api/admin/settings", map[string]any{"settings": map[string]any{"guest_default_perms": map[string]bool{"speak": true, "chat": true, "music": true}}}, nil)
 	var room2 struct{ Code string }
-	owner.do("POST", "/api/rooms", map[string]any{"password": "abcd"}, &room2)
+	room2.Code, _ = voiceCode(t, owner, "abcd")
 	g2 := newClient(t, ts)
 	g2.do("POST", "/api/guest/join", map[string]string{"code": room2.Code, "password": "abcd", "nickname": "点歌人"}, nil)
-	if code := g2.do("POST", "/api/guest/bot", map[string]any{"action": "play", "kind": "url", "ref": "https://example.com/a.mp3"}, nil); code != 200 || bot.last.Body["by"] != "点歌人" || bot.last.Path != "/rooms/tmp_"+room2.Code {
+	if code := g2.do("POST", "/api/guest/bot", map[string]any{"action": "play", "kind": "url", "ref": "https://example.com/a.mp3"}, nil); code != 200 || bot.last.Body["by"] != "点歌人" || bot.last.Path != "/rooms/"+lkRoom {
 		t.Fatalf("guest with music %d %+v", code, bot.last)
 	}
 

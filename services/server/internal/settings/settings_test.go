@@ -9,11 +9,10 @@ func TestParseFallsBackPerKey(t *testing.T) {
 		"backup_keep":            "0",   // 合法：关闭备份
 		"session_ttl_days":       "abc", // 无法解析 → 默认
 		"guest_default_perms":    `{"speak":false,"chat":true}`,
-		"anon_temp_rooms":        "true",
 	})
 	d := Defaults()
 	if v.RegistrationMode != "open" || v.MessageRetentionDays != d.MessageRetentionDays || v.BackupKeep != 0 ||
-		v.SessionTTLDays != d.SessionTTLDays || v.GuestPerms.Speak || !v.GuestPerms.Chat || !v.AnonTempRooms {
+		v.SessionTTLDays != d.SessionTTLDays || v.GuestPerms.Speak || !v.GuestPerms.Chat {
 		t.Fatalf("%+v", v)
 	}
 }

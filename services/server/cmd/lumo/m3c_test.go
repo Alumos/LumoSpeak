@@ -45,7 +45,6 @@ func TestM3Settings(t *testing.T) {
 
 	type values struct {
 		RegistrationMode     string `json:"registration_mode"`
-		AnonTempRooms        bool   `json:"anon_temp_rooms"`
 		MessageRetentionDays int    `json:"message_retention_days"`
 		BackupKeep           int    `json:"backup_keep"`
 	}
@@ -59,7 +58,7 @@ func TestM3Settings(t *testing.T) {
 
 	// 不删数据的修改：直接保存，留下修改记录
 	if code := owner.do("PATCH", "/api/admin/settings", map[string]any{"settings": map[string]any{
-		"anon_temp_rooms": true, "guest_default_perms": map[string]bool{"speak": false, "chat": true},
+		"guest_default_perms": map[string]bool{"speak": false, "chat": true},
 	}}, nil); code != 200 {
 		t.Fatalf("save %d", code)
 	}
@@ -68,7 +67,7 @@ func TestM3Settings(t *testing.T) {
 	}
 	var audit []struct{ Key, Old, New, By string }
 	owner.do("GET", "/api/admin/settings/audit", nil, &audit)
-	if len(audit) != 2 || audit[0].By != "lumo" {
+	if len(audit) != 1 || audit[0].By != "lumo" {
 		t.Fatalf("audit %+v", audit)
 	}
 
@@ -103,15 +102,10 @@ func TestM3Settings(t *testing.T) {
 		t.Fatalf("messages left %d", left)
 	}
 
-	// 匿名建房：开关已打开；访客权限取自设置
+	// 访客权限取自设置
 	anon := newClient(t, ts)
-	if code := anon.do("POST", "/api/rooms", map[string]any{"ttl_hours": 48}, nil); code != 400 {
-		t.Fatalf("anon ttl > 24h: %d", code)
-	}
-	var room struct{ Code, Title string }
-	if code := anon.do("POST", "/api/rooms", map[string]any{}, &room); code != 200 || room.Title != "临时房间" {
-		t.Fatalf("anon room %d %+v", code, room)
-	}
+	var room struct{ Code string }
+	room.Code, _ = voiceCode(t, owner, "")
 	var g struct {
 		Perms struct{ Speak, Chat bool }
 	}

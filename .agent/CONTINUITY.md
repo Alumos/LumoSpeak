@@ -85,6 +85,10 @@
 - 2026-12-10T08:25+08:00 [TOOL] M4 完成并 CI 全绿（d17c149，bot-live 1.5 s 76 包）。M5a 聊天图片完成：迁移 00007 attachments、internal/media、settings image_retention_days/media_quota_mb/image_max_kb、session 返回 image_max_kb、ChatPanel 粘贴/拖入/选择。下一步 M5b 30 秒回放。
 - 2026-12-10T09:40+08:00 [TOOL] M5 四块代码完成：M5a 图片(ed61715)、M5b 回放(625d900)、M5c 屏幕共享(614d650)、M5d 空间音频。待 VPS 验证：多人听感、回放标记、屏幕共享画面与声音、声像。
 
+- 2026-12-10T15:30+08:00 [TOOL] M7a 后端（12d6e36）：迁移 00008（channels.created_by / expires_at）、space/manage.go（房间增删改 + 图标、频道增删改与权限、每分钟清理到期频道）、PUT/DELETE /api/me/avatar、图标存 data/media/icons、Hub.SendAll/SendUser、WS 事件 spaces.changed / channels.changed、设置 temp_channel_hours。
+- 2026-12-10T15:30+08:00 [TOOL] M7b 界面（97b713d）：RoomRail（76px，图标+名字，正在通话的房间绿点）、ChannelTree 分组 +、临时频道剩余时间、SpaceDialog/ChannelDialog/ProfileDialog、登录页单卡片 + 访客口令折叠。随后下线独立临时房间：删 POST /api/rooms、anon_temp_rooms 与匿名限流，测试改用频道口令（helper voiceCode）。旧 temp 口令逻辑（撤销关房、空闲回收）保留到旧口令过期，下个版本删除。
+- 2026-12-10T15:30+08:00 [TOOL] 本地开发库新增测试成员 member_m7（密码在 .cache/devdata/test-member.json）、房间“周末开黑”及几个测试频道；ego-browser 任务空间 1。ego-lite 不支持模拟 hover:none 媒体特性。
+
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。
 - 2026-12-09T13:33Z [TOOL] git init（分支 main），首次提交 40bd176（93 个文件，已确认无密钥/缓存/数据入库）；尚无远程仓库，未推送。
