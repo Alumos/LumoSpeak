@@ -141,3 +141,59 @@ export interface AuditEntry {
 	by: string;
 	changed_at: number;
 }
+
+export interface AdminVoice {
+	space_id: string;
+	space_name: string;
+	channel_id: string;
+	channel_name: string;
+}
+
+export interface AdminUser {
+	id: string;
+	username: string;
+	display_name: string;
+	avatar_url: string;
+	site_role: User['site_role'];
+	created_at: number;
+	disabled_at?: number;
+	last_seen_at?: number;
+	voice?: AdminVoice;
+}
+
+export interface AdminUserDetail extends AdminUser {
+	sessions: { id: string; ua: string; ip: string; created_at: number; last_seen_at: number }[];
+	channels: {
+		id: string;
+		kind: Channel['kind'];
+		name: string;
+		space_id: string;
+		space_name: string;
+		created_at: number;
+		expires_at?: number;
+	}[];
+}
+
+export interface AdminCode {
+	code: string;
+	title: string;
+	kind: 'temp' | 'channel';
+	channel_id?: string;
+	channel_name?: string;
+	space_name?: string;
+	creator_name: string;
+	needs_password: boolean;
+	max_guests: number;
+	guests: number;
+	created_at: number;
+	expires_at: number;
+}
+
+export interface AdminLogEntry {
+	id: string;
+	at: number;
+	actor: string;
+	action: string;
+	target: string;
+	detail?: string;
+}

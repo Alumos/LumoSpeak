@@ -4,25 +4,21 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import Row from './Row.svelte';
+	import { when } from '#lib/admin/format.js';
 	import { api, ApiError } from '#lib/api/client.js';
-	import type { AuditEntry, CleanupPreview, SiteSettings, Storage } from '#lib/api/types.js';
+	import type { CleanupPreview, SiteSettings, Storage } from '#lib/api/types.js';
 
 	const fail = (e: unknown, msg: string) => toast.error(e instanceof ApiError ? e.message : msg);
 
 	let storage = $state<Storage | null>(null);
-	let audit = $state<AuditEntry[]>([]);
 	let draft = $state<SiteSettings | null>(null);
 	let pending = $state<CleanupPreview | null>(null); // 等待确认的删除量
 	let busy = $state(false);
 
 	async function load() {
 		try {
-			const [s, a] = await Promise.all([
-				api<Storage>('GET', '/admin/storage'),
-				api<AuditEntry[]>('GET', '/admin/settings/audit')
-			]);
+			const s = await api<Storage>('GET', '/admin/storage');
 			storage = s;
-			audit = a;
 			draft = structuredClone(s.settings);
 		} catch (e) {
 			fail(e, '设置加载失败');
@@ -92,48 +88,6 @@
 		if (p.backups) parts.push(`${num(p.backups)} 份备份（${size(p.backup_bytes)}）`);
 		return `将删除 ${parts.join('、')}`;
 	});
-
-	const LABELS: Record<string, string> = {
-		registration_mode: '注册方式',
-		guest_default_perms: '访客默认权限',
-		message_retention_days: '消息保留天数',
-		temp_room_idle_minutes: '临时房间空闲分钟',
-		session_ttl_days: '会话有效天数',
-		backup_keep: '备份份数',
-		sound_limit: '音效上限',
-		bot_control: '点歌权限',
-		image_retention_days: '图片保留天数',
-		media_quota_mb: '图片总量上限',
-		image_max_kb: '单张图片上限',
-		icp: '备案号',
-		temp_channel_hours: '临时频道保留小时'
-	};
-	const VALUES: Record<string, string> = {
-		invite: '邀请制',
-		open: '开放',
-		closed: '关闭',
-		members: '所有成员',
-		admins: '仅管理员',
-		true: '开',
-		false: '关'
-	};
-	const show = (v: string) => {
-		if (v in VALUES) return VALUES[v];
-		if (v.startsWith('{')) {
-			const p = JSON.parse(v) as { speak: boolean; chat: boolean; music?: boolean };
-			return (
-				[p.speak && '说话', p.chat && '聊天', p.music && '点歌'].filter(Boolean).join('、') || '无'
-			);
-		}
-		return v;
-	};
-	const when = (ms: number) =>
-		new Date(ms).toLocaleString('zh-CN', {
-			month: 'numeric',
-			day: 'numeric',
-			hour: '2-digit',
-			minute: '2-digit'
-		});
 
 	const perms = $derived(
 		draft
@@ -355,19 +309,4 @@
 		</span>
 		<Button variant="outline" size="sm" onclick={cleanupNow}>立即清理</Button>
 	</div>
-
-	{#if audit.length}
-		<h3 class="mt-5 mb-1 text-[12px] font-medium text-text-3">修改记录</h3>
-		<ul class="text-[12px] text-text-2">
-			{#each audit as a (a.id)}
-				<li class="flex gap-3 border-b border-line py-1.5 last:border-b-0">
-					<span class="w-24 shrink-0 text-text-3 tabular-nums">{when(a.changed_at)}</span>
-					<span class="w-16 shrink-0 truncate">{a.by || '—'}</span>
-					<span class="min-w-0 flex-1 truncate">
-						{LABELS[a.key] ?? a.key}：{show(a.old)} → {show(a.new)}
-					</span>
-				</li>
-			{/each}
-		</ul>
-	{/if}
 {/if}

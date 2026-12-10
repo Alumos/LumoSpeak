@@ -1,6 +1,16 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { ArrowLeft, ChevronDown, Hash, Link, LogOut, Pencil, Settings2 } from '@lucide/svelte';
+	import {
+		ArrowLeft,
+		ChevronDown,
+		Hash,
+		Link,
+		LogOut,
+		Pencil,
+		Settings2,
+		ShieldCheck
+	} from '@lucide/svelte';
+	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import IconButton from '#lib/components/shell/IconButton.svelte';
 	import SettingsDialog from '#lib/components/settings/SettingsDialog.svelte';
@@ -209,6 +219,16 @@
 					</span>
 				</span>
 			</button>
+			{#if siteAdmin}
+				<a
+					href={resolve('/admin')}
+					aria-label="管理后台"
+					title="管理后台"
+					class="grid size-8 place-items-center rounded-icon text-text-2 hover:bg-bg-3 hover:text-text-1"
+				>
+					<ShieldCheck class="size-4" />
+				</a>
+			{/if}
 			<IconButton label="设置" class="size-8 [&_svg]:size-4" onclick={() => (settingsOpen = true)}>
 				<Settings2 />
 			</IconButton>

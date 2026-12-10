@@ -4,6 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Row from './Row.svelte';
+	import { device, when as ago } from '#lib/admin/format.js';
 	import { api, ApiError } from '#lib/api/client.js';
 
 	interface Device {
@@ -46,38 +47,6 @@
 			fail(err, '没能让它下线');
 		}
 	}
-
-	// 从 UA 里认出浏览器和系统，够区分设备就行
-	function device(ua: string): string {
-		const b = /Edg\//.test(ua)
-			? 'Edge'
-			: /Firefox\//.test(ua)
-				? 'Firefox'
-				: /Chrome\//.test(ua)
-					? 'Chrome'
-					: /Safari\//.test(ua)
-						? 'Safari'
-						: '浏览器';
-		const os = /iPhone|iPad/.test(ua)
-			? 'iOS'
-			: /Android/.test(ua)
-				? 'Android'
-				: /Mac OS X/.test(ua)
-					? 'macOS'
-					: /Windows/.test(ua)
-						? 'Windows'
-						: /Linux/.test(ua)
-							? 'Linux'
-							: '';
-		return os ? `${b} · ${os}` : b;
-	}
-	const ago = (ms: number) =>
-		new Date(ms).toLocaleString('zh-CN', {
-			month: 'numeric',
-			day: 'numeric',
-			hour: '2-digit',
-			minute: '2-digit'
-		});
 </script>
 
 <form class="flex items-center gap-2 border-b border-line py-3" onsubmit={changePassword}>

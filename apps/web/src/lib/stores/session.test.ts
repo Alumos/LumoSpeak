@@ -28,4 +28,10 @@ describe('routeFor', () => {
 		expect(routeFor('/r/K7Q2MX', { user, setupRequired: false })).toBeNull();
 		expect(routeFor('/', { user, setupRequired: false })).toBeNull();
 	});
+	it('keeps members out of /admin', () => {
+		const member = { ...user, site_role: 'member' as const };
+		expect(routeFor('/admin', { user, setupRequired: false })).toBeNull();
+		expect(routeFor('/admin/users', { user: member, setupRequired: false })).toBe('/');
+		expect(routeFor('/admin', { user: null, setupRequired: false })).toBe('/login');
+	});
 });

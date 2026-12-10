@@ -58,5 +58,6 @@ export function routeFor(
 	if (s.setupRequired) return path === '/setup' ? null : '/setup';
 	if (path.startsWith('/r/')) return null; // 房间链接：成员和访客都能打开
 	if (!s.user) return path === '/login' || path === '/register' ? null : '/login';
+	if (path.startsWith('/admin') && s.user.site_role === 'member') return '/';
 	return path === '/setup' || path === '/login' || path === '/register' ? '/' : null;
 }

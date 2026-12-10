@@ -8,9 +8,22 @@
 	import type { Space } from '#lib/api/types.js';
 	import { spaces } from '#lib/stores/spaces.svelte.js';
 
-	// space 为空：新建房间；否则编辑它
-	let { open = $bindable(false), space = null }: { open?: boolean; space?: Space | null } =
-		$props();
+	// space 为空：新建房间；否则编辑它。onSaved 默认刷新主界面的房间列表
+	let {
+		open = $bindable(false),
+		space = null,
+		onSaved
+	}: {
+		open?: boolean;
+		space?: Space | null;
+		onSaved?: (id: string | null) => Promise<void>;
+	} = $props();
+
+	async function saved(id: string | null) {
+		if (onSaved) return onSaved(id);
+		await spaces.refreshList();
+		if (id && !space) await spaces.select(id);
+	}
 
 	let name = $state('');
 	let icon = $state(''); // 预览地址
@@ -41,8 +54,7 @@
 			else id = (await api<Space>('POST', '/spaces', { name })).id;
 			if (blob) await api('PUT', `/spaces/${id}/icon`, blob);
 			else if (clear && space?.icon) await api('DELETE', `/spaces/${id}/icon`);
-			await spaces.refreshList();
-			if (!space) await spaces.select(id);
+			await saved(id);
 			open = false;
 		} catch (e) {
 			fail(e);
@@ -60,7 +72,7 @@
 		busy = true;
 		try {
 			await api('DELETE', `/spaces/${space.id}`);
-			await spaces.refreshList();
+			await saved(null);
 			toast.success(`已删除「${space.name}」`);
 			open = false;
 		} catch (e) {

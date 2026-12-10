@@ -14,13 +14,19 @@
 		open = $bindable(false),
 		kind = 'text',
 		channel = null,
-		admin = false
+		admin = false,
+		spaceId = null,
+		onSaved
 	}: {
 		open?: boolean;
 		kind?: Channel['kind'];
 		channel?: Channel | null;
 		admin?: boolean;
+		spaceId?: string | null; // 新建时放在哪个房间，默认当前房间
+		onSaved?: () => Promise<void>;
 	} = $props();
+
+	const saved = () => (onSaved ? onSaved() : spaces.refreshChannels());
 
 	// 时效选项：小时数；'keep' 表示编辑时不改
 	const lifetimes = [
@@ -62,8 +68,9 @@
 		}
 		try {
 			if (channel) await api('PATCH', `/channels/${channel.id}`, body);
-			else await api('POST', `/spaces/${spaces.currentId}/channels`, { kind: k, ...body });
-			await spaces.refreshChannels();
+			else
+				await api('POST', `/spaces/${spaceId ?? spaces.currentId}/channels`, { kind: k, ...body });
+			await saved();
 			open = false;
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : '出了点问题，稍后再试';
@@ -81,7 +88,7 @@
 		busy = true;
 		try {
 			await api('DELETE', `/channels/${channel.id}`);
-			await spaces.refreshChannels();
+			await saved();
 			open = false;
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : '没删掉，稍后再试';
