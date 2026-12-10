@@ -21,6 +21,7 @@ import (
 	"lumospeak/server/internal/bootstrap"
 	"lumospeak/server/internal/httpx"
 	"lumospeak/server/internal/lk"
+	"lumospeak/server/internal/oplog"
 	"lumospeak/server/internal/presence"
 	"lumospeak/server/internal/ratelimit"
 	"lumospeak/server/internal/settings"
@@ -372,6 +373,9 @@ func (s *Service) handleRevoke(w http.ResponseWriter, r *http.Request) {
 	if err := s.destroy(ctx, jc); err != nil {
 		internal(w, err)
 		return
+	}
+	if u := auth.CurrentUser(ctx); !jc.CreatedBy.Valid || jc.CreatedBy.String != u.ID {
+		oplog.Write(ctx, s.St, u, "code.revoke", jc.Title, jc.Code)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

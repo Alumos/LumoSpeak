@@ -8,6 +8,16 @@ import (
 	"database/sql"
 )
 
+type AdminLog struct {
+	ID        string
+	At        int64
+	ActorID   sql.NullString
+	ActorName string
+	Action    string
+	Target    string
+	Detail    string
+}
+
 type Attachment struct {
 	ID        string
 	MessageID sql.NullString

@@ -15,6 +15,7 @@ import (
 	"lumospeak/server/internal/auth"
 	"lumospeak/server/internal/httpx"
 	"lumospeak/server/internal/media"
+	"lumospeak/server/internal/oplog"
 	"lumospeak/server/internal/store/db"
 )
 
@@ -103,6 +104,7 @@ func (s *Service) createSpace(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
+	oplog.Write(ctx, s.St, auth.CurrentUser(ctx), "space.create", name, "")
 	s.spacesChanged()
 	httpx.JSON(w, http.StatusCreated, spaceDTO{ID: id, Name: name, Role: "admin"})
 }
@@ -127,6 +129,9 @@ func (s *Service) updateSpace(w http.ResponseWriter, r *http.Request) {
 	if err := s.St.Q.UpdateSpace(r.Context(), db.UpdateSpaceParams{Name: name, Icon: sp.Icon, ID: sp.ID}); err != nil {
 		internal(w, err)
 		return
+	}
+	if name != sp.Name {
+		oplog.Write(r.Context(), s.St, auth.CurrentUser(r.Context()), "space.rename", sp.Name, sp.Name+" → "+name)
 	}
 	s.spacesChanged()
 	w.WriteHeader(http.StatusNoContent)
@@ -160,6 +165,7 @@ func (s *Service) deleteSpace(w http.ResponseWriter, r *http.Request) {
 	}
 	media.RemoveIcon(s.DataDir, sp.Icon)
 	slog.Info("space deleted", "space", sp.ID, "by", auth.CurrentUser(ctx).ID)
+	oplog.Write(ctx, s.St, auth.CurrentUser(ctx), "space.delete", sp.Name, "")
 	s.spacesChanged()
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -391,6 +397,9 @@ func (s *Service) deleteChannel(w http.ResponseWriter, r *http.Request) {
 	}
 	s.closeVoice(ctx, ch.ID, ch.Kind)
 	slog.Info("channel deleted", "channel", ch.ID, "by", u.ID)
+	if !ch.CreatedBy.Valid || ch.CreatedBy.String != u.ID {
+		oplog.Write(ctx, s.St, u, "channel.delete", ch.Name, "")
+	}
 	s.channelsChanged(ch.SpaceID)
 	w.WriteHeader(http.StatusNoContent)
 }

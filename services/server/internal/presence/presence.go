@@ -57,6 +57,18 @@ func (p *Presence) Snapshot(room string) []Member {
 	return out
 }
 
+// Find 返回某个身份当前所在的房间。
+func (p *Presence) Find(identity string) (room string, ok bool) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	for r, ms := range p.rooms {
+		if _, ok := ms[identity]; ok {
+			return r, true
+		}
+	}
+	return "", false
+}
+
 func (p *Presence) set(room string, members map[string]Member) {
 	p.mu.Lock()
 	if len(members) == 0 {

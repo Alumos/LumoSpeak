@@ -18,6 +18,7 @@ space_members  (space_id, user_id, role -- admin|member, joined_at, PRIMARY KEY(
 channels       (id, space_id, kind -- text|voice, name, position, group_name,
                 user_limit, voice_quality -- standard|hd, created_at,
                 created_by NULL, expires_at NULL -- 空 = 永久；到期后每分钟清理一次)
+admin_log      (id, at, actor_id NULL, actor_name, action, target, detail) -- 管理操作记录，保留一年
 
 join_codes     (code PRIMARY KEY, pw_hash NULL,
                 target_kind -- temp|channel, channel_id NULL, room_name,
@@ -219,6 +220,14 @@ lumo-server 进程内的定时任务，不依赖外部 cron：
 | GET | `/api/admin/notices` | `{disk_low}`：数据目录所在磁盘剩余不足 10% |
 | POST | `/api/admin/storage/cleanup` | 立即执行一次清理 |
 | GET | `/api/admin/settings/audit` | 设置修改记录 |
+| GET | `/api/admin/users` | 全部用户：`id, username, display_name, avatar_url, site_role, created_at, disabled_at?, last_seen_at?, voice?:{space_id, space_name, channel_id, channel_name}` |
+| GET | `/api/admin/users/{id}` | 同上，另加 `sessions:[{id, ua, ip, created_at, last_seen_at}]`、`channels`（他建过、仍存在的频道） |
+| PATCH | `/api/admin/users/{id}` | `{display_name?, site_role?: admin\|member, disabled?}`。站长能管所有人，管理员只能管成员；不能改站长、不能改自己的角色和状态。停用时注销他的全部登录并移出语音 |
+| POST | `/api/admin/users/{id}/password` | `{password}` 8–128 位，重设后注销他的全部登录 |
+| PUT/DELETE | `/api/admin/users/{id}/avatar` | 替他换头像或移除，规则同 `/me/avatar` |
+| DELETE | `/api/admin/users/{id}/sessions/{sid}` | 注销他的某个登录 |
+| GET | `/api/admin/join-codes` | 全站有效访客口令：频道、房间、创建者、是否有密码、在线访客数、到期时间。作废用 `DELETE /api/join-codes/{code}` |
+| GET | `/api/admin/log` | 最近 200 条管理操作 `{at, actor, action, target, detail}`；action 有 `space.create|rename|delete`、`channel.delete`（删别人建的）、`user.update`、`user.password`、`code.revoke`（作废别人的）。保留一年 |
 
 参数越界时（例如消息保留超过 3650 天）返回 400 并附带允许范围。
 

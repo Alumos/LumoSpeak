@@ -23,8 +23,11 @@ import (
 
 	"lumospeak/server/internal/auth"
 	"lumospeak/server/internal/httpx"
+	"lumospeak/server/internal/lk"
 	"lumospeak/server/internal/media"
+	"lumospeak/server/internal/presence"
 	"lumospeak/server/internal/settings"
+	"lumospeak/server/internal/space"
 	"lumospeak/server/internal/store"
 	"lumospeak/server/internal/store/db"
 )
@@ -46,6 +49,9 @@ type Service struct {
 	DataDir  string
 	DBPath   string
 	Now      func() time.Time
+	Presence *presence.Presence // 用户当前所在语音、访客在线数
+	Rooms    *lk.RoomService
+	Space    *space.Service
 
 	once sync.Once
 	key  []byte     // 确认令牌的 HMAC 密钥，进程内随机
@@ -77,6 +83,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/admin/storage", read(s.handleStorage))
 	mux.Handle("POST /api/admin/storage/cleanup", write(s.handleCleanup))
 	mux.Handle("GET /api/admin/notices", read(s.handleNotices))
+	s.peopleRoutes(mux)
 }
 
 // ---- 设置 ----
@@ -365,6 +372,9 @@ func (s *Service) Cleanup(ctx context.Context) (Cleaned, error) {
 		return c, err
 	}
 	if err := s.St.Q.DeleteOldAudit(ctx, now.Add(-auditKeep).UnixMilli()); err != nil {
+		return c, err
+	}
+	if err := s.St.Q.DeleteOldAdminLog(ctx, now.Add(-auditKeep).UnixMilli()); err != nil {
 		return c, err
 	}
 	if c.Images, err = media.Prune(ctx, s.St, s.DataDir, v, now); err != nil {

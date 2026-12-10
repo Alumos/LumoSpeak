@@ -189,7 +189,8 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 	}
 	spaceSvc.Auth, spaceSvc.Rooms, spaceSvc.Settings, spaceSvc.DataDir = authSvc, rooms, settingsSvc, cfg.DataDir
 	go spaceSvc.Janitor(ctx)
-	adminSvc := &admin.Service{St: st, Auth: authSvc, Settings: settingsSvc, DataDir: cfg.DataDir, DBPath: cfg.Path("lumo.db")}
+	adminSvc := &admin.Service{
+		Presence: pres, Rooms: rooms, Space: spaceSvc, St: st, Auth: authSvc, Settings: settingsSvc, DataDir: cfg.DataDir, DBPath: cfg.Path("lumo.db")}
 	go adminSvc.Janitor(ctx)
 	soundSvc := &sound.Service{St: st, Auth: authSvc, Space: spaceSvc, Settings: settingsSvc, DataDir: cfg.DataDir}
 	go soundSvc.Janitor(ctx)
