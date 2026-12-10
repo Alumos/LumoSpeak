@@ -39,3 +39,9 @@ SELECT id, at, actor_name, action, target, detail FROM admin_log ORDER BY at DES
 
 -- name: DeleteOldAdminLog :exec
 DELETE FROM admin_log WHERE at < ?;
+
+-- name: ReassignSpaceOwner :exec
+UPDATE spaces SET owner_id = ? WHERE owner_id = ?;
+
+-- name: DeleteUser :exec
+DELETE FROM users WHERE id = ?;

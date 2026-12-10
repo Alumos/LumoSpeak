@@ -90,3 +90,9 @@ const ACTIONS: Record<string, string> = {
 	'voice.move': '移动'
 };
 export const actionName = (a: string) => ACTIONS[a] ?? a;
+
+// 在线时长：1 小时以内按分钟，否则按小时和分钟
+export function duration(ms: number): string {
+	const min = Math.max(0, Math.floor(ms / 60_000));
+	return min < 60 ? `${min} 分钟` : `${Math.floor(min / 60)} 小时 ${min % 60} 分`;
+}

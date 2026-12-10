@@ -197,3 +197,25 @@ export interface AdminLogEntry {
 	target: string;
 	detail?: string;
 }
+
+export interface AdminOnline {
+	identity: string;
+	name: string;
+	avatar: string;
+	kind: Member['kind'];
+	since: number;
+	room: string;
+	space_id?: string;
+	space_name?: string;
+	channel_id?: string;
+	channel_name?: string;
+	stats?: {
+		rtt: number | null;
+		loss: number;
+		jitter: number | null;
+		transport: string;
+		ip: string;
+		ua: string;
+		at: number;
+	};
+}

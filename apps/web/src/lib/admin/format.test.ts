@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionName, device, settingChange } from './format.js';
+import { actionName, device, duration, settingChange } from './format.js';
 
 describe('admin format', () => {
 	it('names devices', () => {
@@ -26,5 +26,10 @@ describe('admin format', () => {
 	it('falls back to the raw action', () => {
 		expect(actionName('user.update')).toBe('修改用户');
 		expect(actionName('x.y')).toBe('x.y');
+	});
+	it('formats durations', () => {
+		expect(duration(30_000)).toBe('0 分钟');
+		expect(duration(59 * 60_000)).toBe('59 分钟');
+		expect(duration(125 * 60_000)).toBe('2 小时 5 分');
 	});
 });

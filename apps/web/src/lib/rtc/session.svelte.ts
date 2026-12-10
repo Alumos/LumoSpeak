@@ -221,6 +221,8 @@ class VoiceSession {
 		this.phase = 'connecting';
 		this.channelId = key;
 		this.spaceId = spaceId;
+		this.reportStats = !tokenPath.startsWith('/guest');
+		this.polls = 0;
 		try {
 			const [tok, mic] = await Promise.all([api<RtcToken>('POST', tokenPath), this.ensureMic()]);
 			if (seq !== this.joinSeq) return;
@@ -559,6 +561,8 @@ class VoiceSession {
 	}
 
 	private lastBytes: { at: number; sent: number; recv: number } | null = null;
+	private polls = 0;
+	private reportStats = false; // 成员连接才上报，访客没有账号
 
 	private async pollStats() {
 		const room = this.room;
@@ -618,6 +622,11 @@ class VoiceSession {
 			recvKbps: prev ? kbps(recv - prev.recv) : 0,
 			transport
 		};
+		// 每 10 秒报给服务器一次，管理后台用来显示延迟和连接方式
+		if (this.reportStats && ++this.polls % 5 === 0 && this.phase === 'connected') {
+			const { rtt: r, loss: l, jitter: j, transport: tr } = this.net;
+			void api('POST', '/rtc/stats', { rtt: r, loss: l, jitter: j, transport: tr }).catch(() => {});
+		}
 	}
 }
 

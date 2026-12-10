@@ -53,6 +53,9 @@ type Service struct {
 	Rooms    *lk.RoomService
 	Space    *space.Service
 
+	statsMu sync.Mutex
+	stats   map[string]rtcStats // LiveKit 身份 -> 最近一次上报
+
 	once sync.Once
 	key  []byte     // 确认令牌的 HMAC 密钥，进程内随机
 	mu   sync.Mutex // 清理和备份不并发执行
@@ -84,6 +87,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/admin/storage/cleanup", write(s.handleCleanup))
 	mux.Handle("GET /api/admin/notices", read(s.handleNotices))
 	s.peopleRoutes(mux)
+	s.voiceRoutes(mux)
 }
 
 // ---- 设置 ----

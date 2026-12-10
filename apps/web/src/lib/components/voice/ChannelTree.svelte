@@ -8,6 +8,7 @@
 	import { spaces } from '#lib/stores/spaces.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
 	import { level } from '#lib/audio/level.js';
+	import { DRAG_MEMBER, dragsMember } from '#lib/admin/drag.js';
 
 	let {
 		textId = null,
@@ -15,7 +16,8 @@
 		onVoice,
 		onInvite,
 		onCreate,
-		onEdit
+		onEdit,
+		onMove
 	}: {
 		textId?: string | null;
 		onText?: (ch: Channel) => void;
@@ -23,7 +25,10 @@
 		onInvite?: (ch: Channel) => void; // 管理员为语音频道生成访客口令
 		onCreate?: (kind: Channel['kind']) => void;
 		onEdit?: (ch: Channel) => void;
+		onMove?: (identity: string, channelId: string) => void; // 管理员拖动成员到另一个语音频道
 	} = $props();
+
+	let dropTarget = $state<string | null>(null);
 
 	let now = $state(Date.now());
 	$effect(() => {
@@ -121,7 +126,26 @@
 						{@const here = inRoom(ch.id)}
 						{@const people = ch.participants ?? []}
 						<li>
-							<div class="group/row relative">
+							<div
+								class="group/row relative rounded-md data-[drop]:bg-brand/15 data-[drop]:ring-1 data-[drop]:ring-brand"
+								data-drop={dropTarget === ch.id || undefined}
+								role="group"
+								ondragover={(e) => {
+									if (!onMove || !dragsMember(e)) return;
+									e.preventDefault();
+									dropTarget = ch.id;
+								}}
+								ondragleave={() => {
+									if (dropTarget === ch.id) dropTarget = null;
+								}}
+								ondrop={(e) => {
+									const id = e.dataTransfer?.getData(DRAG_MEMBER);
+									dropTarget = null;
+									if (!onMove || !id) return;
+									e.preventDefault();
+									onMove(id, ch.id);
+								}}
+							>
 								<button
 									class={row}
 									data-here={here || undefined}
@@ -146,6 +170,9 @@
 										>
 											<li
 												class="flex h-7 items-center gap-2 pr-2 pl-8 text-[13px] text-text-2 compact:h-6"
+												class:cursor-grab={!!onMove && m.kind === 'user'}
+												draggable={!!onMove && m.kind === 'user'}
+												ondragstart={(e) => e.dataTransfer?.setData(DRAG_MEMBER, m.identity)}
 											>
 												<span
 													class="rounded-full ring-0 ring-speak transition-[box-shadow] duration-75 data-[speaking]:ring-2"

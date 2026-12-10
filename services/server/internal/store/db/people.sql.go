@@ -40,6 +40,15 @@ func (q *Queries) DeleteSessionByID(ctx context.Context, id string) (int64, erro
 	return result.RowsAffected()
 }
 
+const deleteUser = `-- name: DeleteUser :exec
+DELETE FROM users WHERE id = ?
+`
+
+func (q *Queries) DeleteUser(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteUser, id)
+	return err
+}
+
 const getUserAdmin = `-- name: GetUserAdmin :one
 SELECT id, username, display_name, avatar_url, site_role, created_at, disabled_at FROM users WHERE id = ?
 `
@@ -251,6 +260,20 @@ func (q *Queries) ListUsersAdmin(ctx context.Context) ([]ListUsersAdminRow, erro
 		return nil, err
 	}
 	return items, nil
+}
+
+const reassignSpaceOwner = `-- name: ReassignSpaceOwner :exec
+UPDATE spaces SET owner_id = ? WHERE owner_id = ?
+`
+
+type ReassignSpaceOwnerParams struct {
+	OwnerID   string
+	OwnerID_2 string
+}
+
+func (q *Queries) ReassignSpaceOwner(ctx context.Context, arg ReassignSpaceOwnerParams) error {
+	_, err := q.db.ExecContext(ctx, reassignSpaceOwner, arg.OwnerID, arg.OwnerID_2)
+	return err
 }
 
 const setUserDisabled = `-- name: SetUserDisabled :exec

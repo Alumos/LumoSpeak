@@ -2,6 +2,8 @@ import { api } from '#lib/api/client.js';
 import type { Channel, Space, VoiceState } from '#lib/api/types.js';
 import { connectWS, type WsMessage } from '#lib/api/ws.js';
 import { dispatchChat, type ChatEvent } from '#lib/chat/conversation.svelte.js';
+import { voice } from '#lib/rtc/session.svelte.js';
+import { toast } from 'svelte-sonner';
 
 const LAST = 'lumo.space';
 
@@ -64,6 +66,14 @@ class Spaces {
 		this.ws?.send({ t: 'sub', d: { space_id: id } });
 	}
 
+	// 管理员把自己移到另一个语音频道（可能在另一个房间）
+	private async moveTo(d: { space_id: string; channel_id: string }) {
+		if (d.space_id !== this.currentId) await this.select(d.space_id).catch(() => {});
+		const ch = this.channel(d.channel_id);
+		toast(`管理员把你移到了「${ch?.name ?? '另一个频道'}」`);
+		await voice.join(d.channel_id, d.space_id);
+	}
+
 	channel(id: string | null) {
 		return this.channels.find((c) => c.id === id) ?? null;
 	}
@@ -71,6 +81,10 @@ class Spaces {
 	private onMessage(m: WsMessage) {
 		if (m.t === 'msg.new' || m.t === 'msg.del' || m.t === 'reaction') {
 			dispatchChat(m as ChatEvent);
+			return;
+		}
+		if (m.t === 'move') {
+			void this.moveTo(m.d as { space_id: string; channel_id: string });
 			return;
 		}
 		if (m.t === 'spaces.changed') {

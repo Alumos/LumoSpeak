@@ -21,6 +21,7 @@
 	let u = $state<AdminUserDetail | null>(null);
 	let name = $state('');
 	let password = $state('');
+	let confirmDelete = $state(false);
 
 	const me = $derived(session.user!);
 	const self = $derived(u?.id === me.id);
@@ -41,9 +42,26 @@
 		}
 	}
 	$effect(() => {
+		confirmDelete = false;
 		if (open) void load();
 		else u = null;
 	});
+
+	async function remove() {
+		if (!u) return;
+		if (!confirmDelete) {
+			confirmDelete = true;
+			return;
+		}
+		try {
+			await api('DELETE', `/admin/users/${u.id}`);
+			toast.success(`已删除 ${u.display_name}`);
+			open = false;
+			onChanged();
+		} catch (e) {
+			fail(e, '没删掉');
+		}
+	}
 
 	async function patch(body: Record<string, unknown>, done: string) {
 		if (!u) return;
@@ -170,8 +188,21 @@
 					>
 						{u.disabled_at ? '启用账号' : '停用账号'}
 					</Button>
+					<Button
+						variant="ghost"
+						class="text-danger hover:bg-danger/10 hover:text-danger"
+						onclick={remove}
+					>
+						{confirmDelete ? '再点一次删除' : '删除账号'}
+					</Button>
 				{/if}
 			</section>
+
+			{#if confirmDelete}
+				<p class="text-[13px] text-text-2">
+					他会立刻下线并断开语音，账号删除后不能恢复；他发过的消息保留。
+				</p>
+			{/if}
 
 			{#if manage && !self}
 				<form class="flex gap-2" onsubmit={resetPassword}>

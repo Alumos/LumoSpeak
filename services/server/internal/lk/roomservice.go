@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -40,11 +41,17 @@ func (s *RoomService) call(ctx context.Context, method string, grant VideoGrant,
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("livekit %s: %w", method, ErrNotFound)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("livekit %s: %s", method, resp.Status)
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
+
+// ErrNotFound：房间或参与者在 LiveKit 里已经不存在。
+var ErrNotFound = errors.New("not found")
 
 func (s *RoomService) ListRooms(ctx context.Context) ([]Room, error) {
 	var out struct {

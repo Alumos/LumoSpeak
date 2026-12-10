@@ -89,6 +89,8 @@
 - 2026-12-10T15:30+08:00 [TOOL] M7b 界面（97b713d）：RoomRail（76px，图标+名字，正在通话的房间绿点）、ChannelTree 分组 +、临时频道剩余时间、SpaceDialog/ChannelDialog/ProfileDialog、登录页单卡片 + 访客口令折叠。随后下线独立临时房间：删 POST /api/rooms、anon_temp_rooms 与匿名限流，测试改用频道口令（helper voiceCode）。旧 temp 口令逻辑（撤销关房、空闲回收）保留到旧口令过期，下个版本删除。
 - 2026-12-10T15:30+08:00 [TOOL] 本地开发库新增测试成员 member_m7（密码在 .cache/devdata/test-member.json）、房间“周末开黑”及几个测试频道；ego-browser 任务空间 1。ego-lite 不支持模拟 hover:none 媒体特性。
 - 2026-12-10T15:20+08:00 [TOOL] M7c：后端（5834713）admin/users.go（用户列表/详情/改名/角色/停用/重设密码/头像/注销设备、全站口令、操作记录）、迁移 00009 admin_log、oplog 包、Presence.Find；前端 /admin 六页（routes/admin/*）、lib/admin/format.ts、UserDialog，SettingsDialog 去掉管理页，routeFor 拦成员进 /admin。ego-lite 验证守卫、概览、用户详情、改名入记录、房间页。下一步 M7d。
+- 2026-12-10T15:50+08:00 [TOOL] M7d：admin/voice.go（/api/rtc/stats 内存统计、/api/admin/online、kick、move 走 WS move + 5 秒兜底移出、DELETE 用户并把房间转给执行者）；Presence 记 since、All、Drop；lk.ErrNotFound（404 时直接从在线列表去掉幽灵）；前端每 10 秒上报统计、收到 move 自动切频道、ChannelTree 拖动、RoomRail 拖动悬停切房间、概览在线表、UserDialog 删除。TestM7Voice 覆盖。
+- 2026-12-10T15:50+08:00 [DISCOVERIES] ego-lite 里本地 WebRTC 媒体连不通（LiveKit 日志 removing participant without connection，手动进房也卡“连接中”），信令和移动通知正常；真实入会到 VPS 验证。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。

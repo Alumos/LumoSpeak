@@ -3,6 +3,15 @@
 	import Avatar from '#lib/components/voice/Avatar.svelte';
 	import { spaces } from '#lib/stores/spaces.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
+	import { dragsMember } from '#lib/admin/drag.js';
+
+	// 拖着成员悬停在房间图标上半秒，切到那个房间，好把人拖进它的频道
+	let hover: ReturnType<typeof setTimeout> | undefined;
+	const dragEnter = (e: DragEvent, id: string) => {
+		if (!dragsMember(e) || id === spaces.currentId) return;
+		clearTimeout(hover);
+		hover = setTimeout(() => void spaces.select(id), 500);
+	};
 
 	let { onCreate }: { onCreate?: () => void } = $props();
 
@@ -17,6 +26,8 @@
 			class="group flex w-full flex-col items-center gap-1.5 px-1.5 py-1.5"
 			aria-current={current || undefined}
 			onclick={() => void spaces.select(s.id)}
+			ondragenter={(e) => dragEnter(e, s.id)}
+			ondragleave={() => clearTimeout(hover)}
 		>
 			<span class="relative">
 				<Avatar

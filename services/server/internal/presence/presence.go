@@ -18,7 +18,8 @@ type Member struct {
 	Identity string `json:"identity"`
 	Name     string `json:"name"`
 	Avatar   string `json:"avatar"`
-	Kind     string `json:"kind"` // user | guest | bot
+	Kind     string `json:"kind"`            // user | guest | bot
+	Since    int64  `json:"since,omitempty"` // 本服务第一次看到他在这个房间的时间（毫秒）
 }
 
 // RoomInfo 把 LiveKit 房间名映射到社区和频道；ok=false 表示不是我们管理的房间。
@@ -57,6 +58,19 @@ func (p *Presence) Snapshot(room string) []Member {
 	return out
 }
 
+// All 返回所有房间的成员快照。
+func (p *Presence) All() map[string][]Member {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	out := make(map[string][]Member, len(p.rooms))
+	for room, ms := range p.rooms {
+		for _, m := range ms {
+			out[room] = append(out[room], m)
+		}
+	}
+	return out
+}
+
 // Find 返回某个身份当前所在的房间。
 func (p *Presence) Find(identity string) (room string, ok bool) {
 	p.mu.RLock()
@@ -71,6 +85,14 @@ func (p *Presence) Find(identity string) (room string, ok bool) {
 
 func (p *Presence) set(room string, members map[string]Member) {
 	p.mu.Lock()
+	now := time.Now().UnixMilli()
+	for id, m := range members {
+		m.Since = now
+		if old, ok := p.rooms[room][id]; ok {
+			m.Since = old.Since
+		}
+		members[id] = m
+	}
 	if len(members) == 0 {
 		delete(p.rooms, room)
 	} else {
@@ -94,7 +116,12 @@ func (p *Presence) apply(ev *lk.WebhookEvent) (room string, changed bool) {
 		if p.rooms[room] == nil {
 			p.rooms[room] = map[string]Member{}
 		}
-		p.rooms[room][ev.Participant.Identity] = toMember(*ev.Participant)
+		m := toMember(*ev.Participant)
+		m.Since = time.Now().UnixMilli()
+		if old, ok := p.rooms[room][m.Identity]; ok {
+			m.Since = old.Since
+		}
+		p.rooms[room][m.Identity] = m
 		return room, true
 	case "participant_left", "participant_connection_aborted":
 		if ev.Participant == nil {
@@ -190,6 +217,20 @@ type VoiceState struct {
 	SpaceID      string   `json:"space_id"`
 	ChannelID    string   `json:"channel_id"`
 	Participants []Member `json:"participants"`
+}
+
+// Drop 删掉一个 LiveKit 已经没有的参与者（丢了 participant_left 的情况），并广播。
+func (p *Presence) Drop(ctx context.Context, room, identity string) {
+	p.mu.Lock()
+	_, had := p.rooms[room][identity]
+	delete(p.rooms[room], identity)
+	if len(p.rooms[room]) == 0 {
+		delete(p.rooms, room)
+	}
+	p.mu.Unlock()
+	if had {
+		p.broadcastRoom(ctx, room)
+	}
 }
 
 func (p *Presence) broadcastRoom(ctx context.Context, room string) {

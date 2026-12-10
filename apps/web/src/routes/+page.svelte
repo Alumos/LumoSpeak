@@ -114,6 +114,14 @@
 		await session.logout();
 	}
 
+	async function move(identity: string, channelId: string) {
+		try {
+			await api('POST', '/admin/move', { identity, channel_id: channelId });
+		} catch (e) {
+			toast.error(e instanceof ApiError ? e.message : '没移动成');
+		}
+	}
+
 	async function invite() {
 		try {
 			const inv = await api<Invite>('POST', '/invites', { max_uses: 0, expires_hours: 24 * 7 });
@@ -197,6 +205,7 @@
 					channelEditing = ch;
 					channelDialog = true;
 				}}
+				onMove={siteAdmin ? move : undefined}
 			/>
 		</div>
 

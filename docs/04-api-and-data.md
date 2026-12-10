@@ -227,7 +227,12 @@ lumo-server 进程内的定时任务，不依赖外部 cron：
 | PUT/DELETE | `/api/admin/users/{id}/avatar` | 替他换头像或移除，规则同 `/me/avatar` |
 | DELETE | `/api/admin/users/{id}/sessions/{sid}` | 注销他的某个登录 |
 | GET | `/api/admin/join-codes` | 全站有效访客口令：频道、房间、创建者、是否有密码、在线访客数、到期时间。作废用 `DELETE /api/join-codes/{code}` |
-| GET | `/api/admin/log` | 最近 200 条管理操作 `{at, actor, action, target, detail}`；action 有 `space.create|rename|delete`、`channel.delete`（删别人建的）、`user.update`、`user.password`、`code.revoke`（作废别人的）。保留一年 |
+| GET | `/api/admin/log` | 最近 200 条管理操作 `{at, actor, action, target, detail}`；action 有 `space.create|rename|delete`、`channel.delete`（删别人建的）、`user.update`、`user.password`、`code.revoke`（作废别人的）、`voice.kick`、`voice.move`、`user.delete`。保留一年 |
+| GET | `/api/admin/online` | 语音中的人（不含 bot）：房间 / 频道、进房时间 `since`（本服务第一次看到他的时间）、最近 30 秒内上报的 `stats {rtt, loss, jitter, transport, ip, ua}` |
+| POST | `/api/admin/kick` | `{identity}` 移出语音；访客同时作废，旧 Cookie 不能再取令牌。LiveKit 里已不存在的“幽灵”直接从在线列表去掉 |
+| POST | `/api/admin/move` | `{identity, channel_id}` 只能移动成员：给他的页面推 WS `{t:"move", d:{space_id, channel_id}}`，客户端自己切过去；5 秒后还在原频道就移出。页面没连上 WS 返回 409 |
+| DELETE | `/api/admin/users/{id}` | 删除用户：先下线、断开语音，他名下的房间转给执行者，消息保留。权限同 PATCH，不能删站长或自己 |
+| POST | `/api/rtc/stats` | 成员在语音中每 10 秒上报 `{rtt, loss, jitter, transport}`，服务器补上 IP 和 UA，只存内存 |
 
 参数越界时（例如消息保留超过 3650 天）返回 400 并附带允许范围。
 
