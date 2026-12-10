@@ -20,7 +20,7 @@
 LumoSpeak 是一个面向游戏开黑和朋友小圈子的自托管语音平台。媒体转发交给成熟的 WebRTC SFU（[LiveKit](https://livekit.io)），网页、API 和信令转发由一个 Go 程序统一提供。整套服务部署在一台 VPS 上，对外只占用**一个端口号**。
 
 > [!NOTE]
-> 项目处于早期开发阶段：部署骨架（M0）、语音频道（M1）和访客房间（M2）已实现，等待服务器上验收。进度见[路线图](#路线图)。
+> 第一版 v0.1.0：计划中的功能（M0–M5）已全部实现，等待服务器上验收。进度见[路线图](#路线图)。
 
 ## 特性
 
@@ -46,6 +46,10 @@ docker compose logs lumo-server | grep setup_token
 ```
 
 浏览器打开 `https://<VPS_IP>:7881`，确认一次自签名证书警告，填入初始化令牌并创建站长账号即可。用 `http://` 访问会自动跳转到 HTTPS，因为浏览器只在安全上下文中允许使用麦克风。
+
+### 1Panel
+
+容器 → 编排 → 创建编排，把 [`deploy/compose.1panel.yaml`](deploy/compose.1panel.yaml) 的全部内容粘贴进去即可，不需要 `.env` 和 `livekit.yaml`。站长初始化令牌在 `lumo-server` 容器日志里搜索 `setup_token`。
 
 ### 升级
 

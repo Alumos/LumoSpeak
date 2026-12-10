@@ -20,7 +20,7 @@ Self-hosted · One port · One `docker compose up`
 LumoSpeak is a small, self-hosted voice platform for gaming groups and friends. It pairs a battle-tested WebRTC SFU ([LiveKit](https://livekit.io)) with a single Go binary that serves the web app, the API and the signaling proxy, so a whole deployment fits on one VPS and exposes exactly **one port number**.
 
 > [!NOTE]
-> LumoSpeak is in early development. The deployment skeleton (M0), voice channels (M1) and guest rooms (M2) are implemented and awaiting on-server acceptance. See the [roadmap](#roadmap).
+> First release: v0.1.0. All planned features (M0–M5) are implemented and awaiting on-server acceptance. See the [roadmap](#roadmap).
 
 ## Features
 
@@ -46,6 +46,10 @@ docker compose logs lumo-server | grep setup_token
 ```
 
 Open `https://<VPS_IP>:7881`, accept the self-signed certificate once, and paste the setup token to create the owner account. Plain `http://` requests are redirected to HTTPS automatically, because browsers only allow microphone access in secure contexts.
+
+### 1Panel
+
+Containers → Compose → Create, then paste the whole of [`deploy/compose.1panel.yaml`](deploy/compose.1panel.yaml). It needs no `.env` or `livekit.yaml`. Find `setup_token` in the `lumo-server` container log.
 
 ### Upgrading
 

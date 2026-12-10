@@ -1,0 +1,92 @@
+# LumoSpeak · 1Panel 一键部署
+# 用法：1Panel → 容器 → 编排 → 创建编排 → 粘贴本文件全部内容 → 确认。
+# 不需要 .env 和 livekit.yaml：LiveKit 配置写在下面的 LIVEKIT_CONFIG 里。
+# 防火墙 / 云安全组放行：7881/TCP 和 7881/UDP。
+# 首次启动后，在 lumo-server 容器日志里搜索 setup_token，取出站长初始化令牌，
+# 再用浏览器打开 https://<服务器 IP>:7881，确认一次证书警告，填入令牌创建站长账号。
+# 数据保存在编排目录下的 ./data（密钥、证书、数据库、备份），曲库放在 ./music。
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  lumo-init: # 一次性：补齐 ./data 里缺失的密钥和自签名证书，然后退出
+    image: ghcr.io/alumos/lumospeak:v0.1.0
+    command: ["init"]
+    environment: &lumo-env
+      LUMO_DATA: /data
+      # 自签名证书额外写入的 IP 或域名（逗号分隔），只在首次生成证书时生效
+      # LUMO_PUBLIC_HOSTS: "203.0.113.10,voice.example.com"
+      # 套 CDN 时用回源证书（放在 ./data/tls/ 下）；不填则用自签名证书
+      # LUMO_TLS_CERT: /data/tls/origin.pem
+      # LUMO_TLS_KEY: /data/tls/origin.key
+      # 套 CDN 时的可信回源 IP 段和真实 IP 请求头
+      # LUMO_TRUSTED_PROXIES: "173.245.48.0/20,103.21.244.0/22"
+      # LUMO_CLIENT_IP_HEADER: CF-Connecting-IP
+    volumes: ["./data:/data"]
+    logging: *logging
+
+  lumo-server:
+    image: ghcr.io/alumos/lumospeak:v0.1.0
+    restart: unless-stopped
+    ports: ["7881:7881/tcp"]
+    environment:
+      <<: *lumo-env
+      LIVEKIT_INTERNAL_URL: http://livekit:7880
+      BOT_INTERNAL_URL: http://lumo-bot:8090 # 不要音乐机器人时删掉这一行和下面的 lumo-bot
+    volumes: ["./data:/data"]
+    healthcheck:
+      test: ["CMD", "/lumo", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+    depends_on:
+      lumo-init: { condition: service_completed_successfully }
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    restart: unless-stopped
+    ports: ["7881:7881/udp"]
+    command: ["--key-file", "/data/livekit-keys.yaml"]
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          udp_port: 7881
+          tcp_port: 0
+          use_external_ip: true
+          # node_ip: 203.0.113.10
+        turn:
+          enabled: false
+        room:
+          empty_timeout: 300
+        logging:
+          level: info
+        webhook:
+          api_key: lumo
+          urls:
+            - http://lumo-server:7881/api/hooks/livekit
+    volumes: ["./data:/data:ro"]
+    logging: *logging
+    depends_on:
+      lumo-init: { condition: service_completed_successfully }
+
+  lumo-bot: # 音乐机器人：只在内部网络监听 8090，由 lumo-server 转发指令
+    image: ghcr.io/alumos/lumospeak-bot:v0.1.0
+    restart: unless-stopped
+    environment:
+      LIVEKIT_URL: ws://livekit:7880
+    volumes:
+      - ./data:/data:ro
+      - ./music:/music:ro
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/lumo-bot", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+    depends_on:
+      lumo-init: { condition: service_completed_successfully }
+      livekit: { condition: service_started }

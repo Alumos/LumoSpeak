@@ -40,6 +40,8 @@ docker compose up -d
 5. 页面会进入"初始化站点"。执行 `docker compose logs lumo-server | grep setup` 取出令牌，填入令牌并创建站长账号。
 6. 完成。之后就可以生成邀请码或开临时房间了。
 
+**用 1Panel 部署：** 容器 → 编排 → 创建编排，粘贴 `deploy/compose.1panel.yaml` 全文。它和 `compose.yaml` 等价，区别只有三点：镜像名和版本直接写死；没有 `.env`，可选项以注释形式写在 `environment` 里；LiveKit 配置通过环境变量 `LIVEKIT_CONFIG` 传入（livekit-server 的 `--config-body`），不需要单独的 `livekit.yaml`。数据在编排目录下的 `./data`，曲库在 `./music`。升级时把三处 `v0.1.0` 改成新版本号后重新部署。
+
 > 如果用 `http://<VPS_IP>:7881` 访问，服务会自动跳转到 HTTPS。原因是**浏览器只在 HTTPS 页面里允许使用麦克风**，用 HTTP 打开时界面能看到，但没法说话。
 
 ## 4. 配置文件
