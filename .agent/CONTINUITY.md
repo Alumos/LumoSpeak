@@ -37,6 +37,7 @@
 - 2026-12-10T08:10+08:00 [CODE] M4c 音乐 Bot 取舍：状态放 bot:dj 参与者 attributes（lumo.dj，需 canUpdateOwnMetadata，Bot 自签令牌）而非 /ws bot.state；共享音量与闪避都在客户端；直链由 Bot 自己下载（publicOnly 拦内网）再喂 ffmpeg；server→bot 用 LiveKit 密钥签的 sub=lumo-server 短期 JWT；访客走 /api/guest/bot（访客 Cookie Path=/api/guest）。
 - 2026-12-10T08:10+08:00 [TOOL] 本机 pion/Chromium 都不收集回环 ICE 候选，本地 LiveKit 只听 lo0 → Bot 真连测试放 CI（bot-live 作业，livekit --dev --network host）。
 - 2026-12-10T08:25+08:00 [TOOL] sqlc v1.31.1 坑：queries/*.sql 里 `-- name:` 下方的中文注释会让生成的 SQL 按错误偏移截断（DeleteEmptyMessages 被截成 `...FR`，后一条查询被吞掉）。SQL 文件里不要写非 ASCII 注释，注释放 Go 代码里。
+- 2026-12-10T14:00+08:00 [USER] M7 改版方向（docs/07）：访客口令只挂频道、去掉独立临时房间；用户临时频道默认 1 天且后台可调；所有用户可见所有房间；房间图标和头像上传图片；独立 /admin；拖动移人；另要求优化 WebRTC 性能（已说明延迟无法 10 倍，切频道速度可以）。
 
 ## [PROGRESS]
 - 2026-12-09T12:40Z [TOOL] 新增 README.md、AGENTS.md、docs/01–06（共约 900 行）；仓库仍非 git 仓库，无代码。
