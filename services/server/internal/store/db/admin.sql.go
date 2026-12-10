@@ -291,7 +291,9 @@ SELECT
   (SELECT count(*) FROM invites) AS invites,
   (SELECT count(*) FROM users) AS users,
   (SELECT count(*) FROM sounds) AS sounds,
-  (SELECT CAST(COALESCE(sum(bytes), 0) AS INTEGER) FROM sounds) AS sound_bytes
+  (SELECT CAST(COALESCE(sum(bytes), 0) AS INTEGER) FROM sounds) AS sound_bytes,
+  (SELECT count(*) FROM attachments) AS images,
+  (SELECT CAST(COALESCE(sum(bytes), 0) AS INTEGER) FROM attachments) AS image_bytes
 `
 
 type StorageCountsRow struct {
@@ -304,6 +306,8 @@ type StorageCountsRow struct {
 	Users        int64
 	Sounds       int64
 	SoundBytes   int64
+	Images       int64
+	ImageBytes   int64
 }
 
 func (q *Queries) StorageCounts(ctx context.Context) (StorageCountsRow, error) {
@@ -319,6 +323,8 @@ func (q *Queries) StorageCounts(ctx context.Context) (StorageCountsRow, error) {
 		&i.Users,
 		&i.Sounds,
 		&i.SoundBytes,
+		&i.Images,
+		&i.ImageBytes,
 	)
 	return i, err
 }

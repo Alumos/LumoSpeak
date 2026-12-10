@@ -23,6 +23,7 @@ import (
 
 	"lumospeak/server/internal/auth"
 	"lumospeak/server/internal/httpx"
+	"lumospeak/server/internal/media"
 	"lumospeak/server/internal/settings"
 	"lumospeak/server/internal/store"
 	"lumospeak/server/internal/store/db"
@@ -96,10 +97,12 @@ type Preview struct {
 	Sessions     int64  `json:"sessions"`
 	Backups      int64  `json:"backups"`
 	BackupBytes  int64  `json:"backup_bytes"`
+	Images       int64  `json:"images"`
+	ImageBytes   int64  `json:"image_bytes"`
 	ConfirmToken string `json:"confirm_token,omitempty"`
 }
 
-func (p Preview) destructive() bool { return p.Messages+p.Sessions+p.Backups > 0 }
+func (p Preview) destructive() bool { return p.Messages+p.Sessions+p.Backups+p.Images > 0 }
 
 func (s *Service) preview(ctx context.Context, v settings.Values) (Preview, error) {
 	var p Preview
@@ -117,6 +120,9 @@ func (s *Service) preview(ctx context.Context, v settings.Values) (Preview, erro
 		return p, err
 	}
 	p.Sessions = n
+	if p.Images, p.ImageBytes, err = media.Preview(ctx, s.St, v, now); err != nil {
+		return p, err
+	}
 	if v.BackupKeep > 0 {
 		for _, b := range s.backups()[min(v.BackupKeep, len(s.backups())):] {
 			p.Backups++
@@ -299,6 +305,7 @@ func (s *Service) handleStorage(w http.ResponseWriter, r *http.Request) {
 			"invites":    usage{Count: c.Invites},
 			"users":      usage{Count: c.Users},
 			"sounds":     usage{c.Sounds, c.SoundBytes},
+			"images":     usage{c.Images, c.ImageBytes},
 			"backups":    map[string]int64{"count": int64(len(bs)), "bytes": bbytes, "latest": latest},
 		},
 		"db_bytes":   fileSize(s.DBPath) + fileSize(s.DBPath+"-wal") + fileSize(s.DBPath+"-shm"),
@@ -332,6 +339,7 @@ type Cleaned struct {
 	Sessions int64 `json:"sessions"`
 	Invites  int64 `json:"invites"`
 	Backups  int64 `json:"backups"`
+	Images   int64 `json:"images"`
 }
 
 // Cleanup 按当前设置删除过期数据。保存设置后立即调用一次，之后每小时一次。
@@ -359,6 +367,12 @@ func (s *Service) Cleanup(ctx context.Context) (Cleaned, error) {
 	if err := s.St.Q.DeleteOldAudit(ctx, now.Add(-auditKeep).UnixMilli()); err != nil {
 		return c, err
 	}
+	if c.Images, err = media.Prune(ctx, s.St, s.DataDir, v, now); err != nil {
+		return c, err
+	}
+	if _, err := media.Sweep(ctx, s.St, s.DataDir, now); err != nil {
+		slog.Warn("media sweep", "err", err)
+	}
 	if v.BackupKeep > 0 { // 0 表示关闭备份；已有的旧备份留给站长自己处理
 		for _, b := range s.backups()[min(v.BackupKeep, len(s.backups())):] {
 			if err := os.Remove(b.path); err == nil {
@@ -367,7 +381,7 @@ func (s *Service) Cleanup(ctx context.Context) (Cleaned, error) {
 		}
 	}
 	if c != (Cleaned{}) {
-		slog.Info("cleanup", "messages", c.Messages, "sessions", c.Sessions, "invites", c.Invites, "backups", c.Backups)
+		slog.Info("cleanup", "messages", c.Messages, "sessions", c.Sessions, "invites", c.Invites, "backups", c.Backups, "images", c.Images)
 	}
 	return c, nil
 }

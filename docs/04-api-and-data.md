@@ -28,7 +28,7 @@ messages       (id, channel_id NULL, room_name NULL,          -- 二选一
                 author_kind -- user|guest|bot, author_id, body, reply_to,
                 created_at, edited_at, deleted_at)
 reactions      (message_id, author_id, emoji, PRIMARY KEY(message_id,author_id,emoji))
-attachments    (id, message_id, file_path, bytes, width, height, created_at)  -- 聊天图片
+attachments    (id, message_id, uploader, ext, bytes, width, height, created_at)  -- 聊天图片；上传时 message_id 为空，发消息时挂上
 
 sound_clips    (id, space_id, name, icon, file_path, duration_ms, uploaded_by, created_at)
 settings       (key PRIMARY KEY, value)
@@ -103,7 +103,9 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | POST | `/spaces/{id}/channels` · PATCH/DELETE `/channels/{id}` | |
 | POST | `/channels/{id}/rtc-token` | → `{token, room, identity, voice_quality}`。房间名 `ch_<channel_id>`，身份 `u:<user_id>`，令牌 10 分钟有效，可发布 microphone / screen_share / screen_share_audio；频道满员时 409 `channel_full` |
 | GET | `/channels/{id}/messages?before=<id>&limit=50` | 文字频道历史消息，按时间正序返回，每条带 `reactions: {emoji: [identity…]}`；`limit` ≤ 100 |
-| POST | `/channels/{id}/messages` | `{body, reply_to?}` 发送消息：去掉首尾空白后 1–2000 字；每人 10 秒最多 20 条（发消息和点表情合计） |
+| POST | `/channels/{id}/messages` | `{body, reply_to?, images?: [id]}` 发送消息：去掉首尾空白后 0–2000 字（没有图片时至少 1 字）；最多 4 张图，必须是自己上传、尚未发出的；每人 10 秒最多 20 条（发消息和点表情合计）。每条消息带 `images: [{id, url, w, h}]` |
+| POST | `/channels/{id}/images`、`/rooms/{room}/images`、`/guest/images` | 请求体就是图片本身（浏览器已压缩成 WebP 或 JPEG，长边 ≤ 1600）：服务端读文件头校验格式和尺寸，超过 `image_max_kb` 返回 413；每人每分钟 10 张。返回 `{id, url, w, h}`，一小时内没发出去的自动删除 |
+| GET | `/media/{id}.webp`、`/media/{id}.jpg` | 图片文件，按不可猜的 ID 公开，`immutable` 长期缓存、`nosniff`。存放在 `data/media/images/` |
 | GET/POST | `/rooms/{room}/messages` | 语音房间侧边聊天（`ch_*` 或 `tmp_*`），能进这个房间的成员可读写 |
 | POST | `/messages/{id}/reactions` | `{emoji, on}`，表情限 👍 😂 🔥 ❤️ 😮 👀 |
 | DELETE | `/messages/{id}` | 软删除：作者本人，或社区管理员、站点管理员（房间消息为房间管理者） |
@@ -196,7 +198,7 @@ lumo-server 进程内的定时任务，不依赖外部 cron：
 | 临时房间 | 每分钟 | 有人在线时刷新 `last_active_at`；到期或连续空闲 `temp_room_idle_minutes`（默认 30）分钟即作废口令并关闭房间 |
 | 过期清理 | 每小时 | 删除过期的访客、房间口令（`guest.Janitor`）；`session_ttl_days` 天未用的会话、已作废/过期/用完的邀请码、一年以前的设置修改记录（`admin.Janitor`，进程启动时也执行一次） |
 | 保留期清理 | 每小时 | 删除超过 `message_retention_days`（默认 180，0 为永久）的消息，反应随之删除 |
-| 配额清理 | 每小时 | （M4 媒体管线）媒体总量超过 `media_quota_mb` 时按时间从旧到新删除图片 |
+| 图片清理 | 每小时（随设置保存立即一次） | 删除超过 `image_retention_days` 的图片；总量超过 `media_quota_mb` 时从旧到新删；删除一小时内没发出去的上传、库里没有记录的文件；图片删光且没有正文的消息一并删除（界面不留占位） |
 | 孤儿文件 | 每天 | （M4）删除 `data/media` 中没有数据库记录的文件 |
 | 空间回收 | 每天 | `PRAGMA incremental_vacuum`。`auto_vacuum=INCREMENTAL` 只对新建的库生效，M0 之前建的库不受影响 |
 | 备份 | 每天 | `VACUUM INTO` 写到 `data/backups/lumo-<UTC 时间>.db`（先写 `.tmp` 再改名，权限 0600），只保留最近 `backup_keep` 份（默认 7）。为 0 时不再备份，也不删除已有的旧备份。进程启动时若最近 23 小时内没有备份，会立即补一份 |

@@ -51,6 +51,8 @@ type Service struct {
 	Hooks Hooks
 	// SessionTTL 返回会话多久不用就过期（settings.session_ttl_days）；为空时 30 天。
 	SessionTTL func(context.Context) time.Duration
+	// ImageMaxKB 返回单张聊天图片的上限，告诉浏览器压缩到多大
+	ImageMaxKB func(context.Context) int
 }
 
 func (s *Service) ttl(ctx context.Context) time.Duration {
@@ -132,6 +134,7 @@ type sessionResp struct {
 	CSRF          string `json:"csrf"`
 	SetupRequired bool   `json:"setup_required"`
 	Registration  string `json:"registration"` // invite | open | closed
+	ImageMaxKB    int    `json:"image_max_kb,omitempty"`
 }
 
 func (s *Service) handleSession(w http.ResponseWriter, r *http.Request) {
@@ -153,6 +156,9 @@ func (s *Service) handleSession(w http.ResponseWriter, r *http.Request) {
 	}
 	resp.SetupRequired = n == 0
 	resp.Registration = s.RegistrationMode(r.Context())
+	if s.ImageMaxKB != nil {
+		resp.ImageMaxKB = s.ImageMaxKB(r.Context())
+	}
 	httpx.JSON(w, http.StatusOK, resp)
 }
 

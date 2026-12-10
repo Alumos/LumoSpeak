@@ -87,6 +87,7 @@
 		if (!p) return '';
 		const parts = [];
 		if (p.messages) parts.push(`${num(p.messages)} 条消息（约 ${size(p.message_bytes)}）`);
+		if (p.images) parts.push(`${num(p.images)} 张图片（${size(p.image_bytes)}）`);
 		if (p.sessions) parts.push(`${num(p.sessions)} 个登录会话`);
 		if (p.backups) parts.push(`${num(p.backups)} 份备份（${size(p.backup_bytes)}）`);
 		return `将删除 ${parts.join('、')}`;
@@ -101,7 +102,10 @@
 		session_ttl_days: '会话有效天数',
 		backup_keep: '备份份数',
 		sound_limit: '音效上限',
-		bot_control: '点歌权限'
+		bot_control: '点歌权限',
+		image_retention_days: '图片保留天数',
+		media_quota_mb: '图片总量上限',
+		image_max_kb: '单张图片上限'
 	};
 	const VALUES: Record<string, string> = {
 		invite: '邀请制',
@@ -241,6 +245,36 @@
 			bind:value={draft.message_retention_days}
 		/>
 		<span class="w-8 text-[13px] text-text-3">天</span>
+	</Row>
+	<Row label="聊天图片" hint={`${num(u.images.count)} 张 · ${size(u.images.bytes)} · 0 天为永久`}>
+		<Input
+			type="number"
+			class="w-20 text-right"
+			min="0"
+			max="365"
+			bind:value={draft.image_retention_days}
+		/>
+		<span class="w-8 text-[13px] text-text-3">天</span>
+	</Row>
+	<Row label="图片总量" hint="超出时先删最旧的">
+		<Input
+			type="number"
+			class="w-20 text-right"
+			min="100"
+			max="51200"
+			bind:value={draft.media_quota_mb}
+		/>
+		<span class="w-8 text-[13px] text-text-3">MB</span>
+	</Row>
+	<Row label="单张图片" hint="浏览器上传前压缩到这个大小以内">
+		<Input
+			type="number"
+			class="w-20 text-right"
+			min="100"
+			max="2048"
+			bind:value={draft.image_max_kb}
+		/>
+		<span class="w-8 text-[13px] text-text-3">KB</span>
 	</Row>
 	<Row label="临时房间" hint="所有人离开后多久销毁">
 		<Input

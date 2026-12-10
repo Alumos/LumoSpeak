@@ -8,6 +8,17 @@ import (
 	"database/sql"
 )
 
+type Attachment struct {
+	ID        string
+	MessageID sql.NullString
+	Uploader  string
+	Ext       string
+	Bytes     int64
+	Width     int64
+	Height    int64
+	CreatedAt int64
+}
+
 type Channel struct {
 	ID           string
 	SpaceID      string

@@ -22,8 +22,10 @@ export function setCsrf(token: string) {
 
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
 	const headers: Record<string, string> = {};
-	const form = body instanceof FormData; // multipart 由浏览器自己写 Content-Type 和分隔符
-	if (body !== undefined && !form) headers['Content-Type'] = 'application/json';
+	// multipart 由浏览器自己写 Content-Type 和分隔符；Blob（图片）原样发送
+	const form = body instanceof FormData || body instanceof Blob;
+	if (body instanceof Blob) headers['Content-Type'] = body.type || 'application/octet-stream';
+	else if (body !== undefined && !form) headers['Content-Type'] = 'application/json';
 	if (method !== 'GET' && method !== 'HEAD') headers['X-Lumo-CSRF'] = csrf;
 
 	let res: Response;

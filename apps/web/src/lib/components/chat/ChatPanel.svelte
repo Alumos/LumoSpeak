@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { SendHorizontal, SmilePlus, Trash2 } from '@lucide/svelte';
+	import { ImagePlus, SendHorizontal, SmilePlus, Trash2, X } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import Avatar from '#lib/components/voice/Avatar.svelte';
 	import { ApiError } from '#lib/api/client.js';
 	import { EMOJIS, type Conversation, type Message } from '#lib/chat/conversation.svelte.js';
 	import { render } from '#lib/chat/markdown.js';
+	import { prepareImage } from '#lib/chat/image.js';
+	import { session } from '#lib/stores/session.svelte.js';
 
 	let {
 		conv,
@@ -30,6 +32,11 @@
 	let draft = $state('');
 	let sending = $state(false);
 	let loadingMore = false;
+	let picker = $state<HTMLInputElement>();
+	// 待发送的图片：本地预览 + 上传后拿到的 ID
+	let pending = $state<{ key: number; preview: string; id?: string }[]>([]);
+	let seq = 0;
+	const ready = $derived(pending.every((p) => p.id));
 
 	const fail = (e: unknown, msg: string) => toast.error(e instanceof ApiError ? e.message : msg);
 
@@ -79,13 +86,51 @@
 		}
 	}
 
+	async function addImages(files: Iterable<File>) {
+		for (const f of files) {
+			if (!f.type.startsWith('image/')) continue;
+			if (pending.length >= 4) {
+				toast.error('一条消息最多 4 张图');
+				return;
+			}
+			const key = ++seq;
+			pending.push({ key, preview: URL.createObjectURL(f) });
+			try {
+				const img = await conv.upload(await prepareImage(f, session.imageMaxKB));
+				const p = pending.find((x) => x.key === key);
+				if (p) p.id = img.id;
+			} catch (e) {
+				dropImage(key);
+				fail(e, e instanceof Error && e.message ? e.message : '图片没传上去');
+			}
+		}
+	}
+
+	function dropImage(key: number) {
+		const p = pending.find((x) => x.key === key);
+		if (p) URL.revokeObjectURL(p.preview);
+		pending = pending.filter((x) => x.key !== key);
+	}
+
+	function onPaste(e: ClipboardEvent) {
+		const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+		if (!files.length) return;
+		e.preventDefault();
+		void addImages(files);
+	}
+
 	async function send() {
 		const body = draft.trim();
-		if (!body || sending) return;
+		if ((!body && !pending.length) || !ready || sending) return;
 		sending = true;
 		try {
-			await conv.send(body);
+			await conv.send(
+				body,
+				pending.map((p) => p.id!)
+			);
 			draft = '';
+			pending.forEach((p) => URL.revokeObjectURL(p.preview));
+			pending = [];
 			await scrollToEnd(true);
 		} catch (e) {
 			fail(e, '没发出去，再试一次');
@@ -122,7 +167,17 @@
 	};
 </script>
 
-<div class="flex h-full min-h-0 flex-col">
+<div
+	class="flex h-full min-h-0 flex-col"
+	role="region"
+	aria-label="聊天"
+	ondragover={(e) => !readonly && e.preventDefault()}
+	ondrop={(e) => {
+		if (readonly || !e.dataTransfer?.files.length) return;
+		e.preventDefault();
+		void addImages(e.dataTransfer.files);
+	}}
+>
 	<div class="min-h-0 flex-1 overflow-y-auto py-3" bind:this={list} onscroll={onScroll}>
 		{#each conv.messages as m, i (m.id)}
 			{@const first = head(i)}
@@ -145,10 +200,29 @@
 							<time class="shrink-0 text-[11px] text-text-3">{time(m.created_at)}</time>
 						</div>
 					{/if}
-					<div class="chat-body text-[14px] leading-relaxed break-words">
-						<!-- eslint-disable-next-line svelte/no-at-html-tags -- render() 先整体转义，只输出自己生成的标签 -->
-						{@html render(m.body, myName)}
-					</div>
+					{#if m.body}
+						<div class="chat-body text-[14px] leading-relaxed break-words">
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- render() 先整体转义，只输出自己生成的标签 -->
+							{@html render(m.body, myName)}
+						</div>
+					{/if}
+					{#if m.images?.length}
+						<div class="mt-1 flex flex-wrap gap-1.5">
+							{#each m.images as img (img.id)}
+								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- /api/media 是服务器上的文件，不是前端路由 -->
+								<a href={img.url} target="_blank" rel="noopener" class="block">
+									<img
+										src={img.url}
+										width={img.w}
+										height={img.h}
+										alt=""
+										loading="lazy"
+										class="h-auto max-h-64 w-auto max-w-[min(100%,20rem)] rounded-md border border-line bg-bg-2 object-contain"
+									/>
+								</a>
+							{/each}
+						</div>
+					{/if}
 					{#if Object.keys(m.reactions).length}
 						<div class="mt-1 flex flex-wrap gap-1">
 							{#each Object.entries(m.reactions) as [emoji, who] (emoji)}
@@ -203,23 +277,68 @@
 	</div>
 	{#if !readonly}
 		<form
-			class="m-3 mt-0 flex items-end gap-2 rounded-card border border-line bg-bg-1 p-2 focus-within:border-line-strong"
+			class="m-3 mt-0 flex flex-wrap items-end gap-2 rounded-card border border-line bg-bg-1 p-2 focus-within:border-line-strong"
 			onsubmit={(e) => {
 				e.preventDefault();
 				void send();
 			}}
 		>
+			{#if pending.length}
+				<div class="flex w-full gap-2 px-1 pt-1">
+					{#each pending as p (p.key)}
+						<div class="relative">
+							<img
+								src={p.preview}
+								alt=""
+								class={[
+									'size-14 rounded-md border border-line object-cover',
+									!p.id && 'opacity-50'
+								]}
+							/>
+							<button
+								type="button"
+								class="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-line bg-bg-1 text-text-3 hover:text-danger"
+								aria-label="移除图片"
+								onclick={() => dropImage(p.key)}
+							>
+								<X class="size-3" />
+							</button>
+						</div>
+					{/each}
+				</div>
+			{/if}
+			<input
+				bind:this={picker}
+				type="file"
+				accept="image/*"
+				multiple
+				class="hidden"
+				onchange={(e) => {
+					const input = e.currentTarget;
+					void addImages([...(input.files ?? [])]);
+					input.value = '';
+				}}
+			/>
+			<button
+				type="button"
+				class="grid size-7 shrink-0 place-items-center rounded text-text-3 hover:text-text-1"
+				aria-label="添加图片"
+				onclick={() => picker?.click()}
+			>
+				<ImagePlus class="size-4" />
+			</button>
 			<textarea
 				class="[field-sizing:content] max-h-40 min-h-6 flex-1 resize-none bg-transparent px-1 py-0.5 text-[14px] outline-none placeholder:text-text-3"
 				rows="1"
 				maxlength="2000"
 				{placeholder}
 				bind:value={draft}
-				onkeydown={onKey}></textarea>
+				onkeydown={onKey}
+				onpaste={onPaste}></textarea>
 			<button
 				class="grid size-7 shrink-0 place-items-center rounded text-text-3 hover:text-text-1 disabled:opacity-40"
 				aria-label="发送"
-				disabled={!draft.trim() || sending}
+				disabled={(!draft.trim() && !pending.length) || !ready || sending}
 			>
 				<SendHorizontal class="size-4" />
 			</button>

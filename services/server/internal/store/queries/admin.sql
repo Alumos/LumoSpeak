@@ -44,7 +44,9 @@ SELECT
   (SELECT count(*) FROM invites) AS invites,
   (SELECT count(*) FROM users) AS users,
   (SELECT count(*) FROM sounds) AS sounds,
-  (SELECT CAST(COALESCE(sum(bytes), 0) AS INTEGER) FROM sounds) AS sound_bytes;
+  (SELECT CAST(COALESCE(sum(bytes), 0) AS INTEGER) FROM sounds) AS sound_bytes,
+  (SELECT count(*) FROM attachments) AS images,
+  (SELECT CAST(COALESCE(sum(bytes), 0) AS INTEGER) FROM attachments) AS image_bytes;
 
 -- name: ListUserSessions :many
 SELECT id, ua, ip, created_at, last_seen_at FROM sessions

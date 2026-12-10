@@ -13,6 +13,14 @@ export interface Message {
 	reply_to?: string;
 	created_at: number;
 	reactions: Record<string, string[]>;
+	images?: ChatImage[];
+}
+
+export interface ChatImage {
+	id: string;
+	url: string;
+	w: number;
+	h: number;
 }
 
 export type ChatSource =
@@ -68,8 +76,20 @@ export class Conversation {
 		this.messages = [...page, ...this.messages];
 	}
 
-	async send(body: string) {
-		const m = await api<Message>('POST', this.base, { body });
+	/** 上传一张已压缩的图片，返回 ID；发消息时再挂上。 */
+	upload(blob: Blob) {
+		const s = this.source;
+		const path =
+			s.kind === 'channel'
+				? `/channels/${s.id}/images`
+				: s.guest
+					? '/guest/images'
+					: `/rooms/${s.room}/images`;
+		return api<ChatImage>('POST', path, blob);
+	}
+
+	async send(body: string, images: string[] = []) {
+		const m = await api<Message>('POST', this.base, { body, images });
 		this.add(m);
 	}
 

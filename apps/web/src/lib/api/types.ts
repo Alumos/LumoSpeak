@@ -12,6 +12,7 @@ export interface SessionInfo {
 	csrf: string;
 	setup_required: boolean;
 	registration: 'invite' | 'open' | 'closed';
+	image_max_kb?: number;
 }
 
 export interface Space {
@@ -86,6 +87,9 @@ export interface SiteSettings {
 	anon_temp_rooms: boolean;
 	guest_default_perms: { speak: boolean; chat: boolean; music: boolean };
 	bot_control: 'members' | 'admins';
+	image_retention_days: number;
+	media_quota_mb: number;
+	image_max_kb: number;
 	message_retention_days: number;
 	temp_room_idle_minutes: number;
 	session_ttl_days: number;
@@ -103,6 +107,7 @@ export interface Storage {
 		invites: { count: number };
 		users: { count: number };
 		sounds: { count: number; bytes?: number };
+		images: { count: number; bytes?: number };
 		backups: { count: number; bytes: number; latest: number };
 	};
 	db_bytes: number;
@@ -117,6 +122,8 @@ export interface CleanupPreview {
 	sessions: number;
 	backups: number;
 	backup_bytes: number;
+	images: number;
+	image_bytes: number;
 	confirm_token?: string;
 }
 

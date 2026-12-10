@@ -7,8 +7,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,8 +25,10 @@ import (
 	"lumospeak/server/internal/guest"
 	"lumospeak/server/internal/httpx"
 	"lumospeak/server/internal/lk"
+	"lumospeak/server/internal/media"
 	"lumospeak/server/internal/presence"
 	"lumospeak/server/internal/ratelimit"
+	"lumospeak/server/internal/settings"
 	"lumospeak/server/internal/space"
 	"lumospeak/server/internal/store"
 	"lumospeak/server/internal/store/db"
@@ -46,8 +51,12 @@ type Service struct {
 	Rooms  *lk.RoomService
 	Hub    *presence.Hub
 
+	Settings *settings.Service
+	DataDir  string
+
 	once    sync.Once
 	perUser *ratelimit.Limiter
+	uploads *ratelimit.Limiter // 每人每分钟 10 张图
 }
 
 // actor 是发消息的人：成员或访客。
@@ -67,7 +76,10 @@ type target struct {
 }
 
 func (s *Service) Routes(mux *http.ServeMux) {
-	s.once.Do(func() { s.perUser = ratelimit.New(20, 10*time.Second) })
+	s.once.Do(func() {
+		s.perUser = ratelimit.New(20, 10*time.Second)
+		s.uploads = ratelimit.New(10, time.Minute)
+	})
 	member := func(h http.HandlerFunc) http.Handler { return s.Auth.CSRF(auth.Require(h)) }
 	read := func(h http.HandlerFunc) http.Handler { return auth.Require(h) }
 
@@ -76,10 +88,13 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/rooms/{room}/messages", read(s.memberRoom(s.list)))
 	mux.Handle("POST /api/rooms/{room}/messages", member(s.memberRoom(s.send)))
 	mux.Handle("POST /api/messages/{id}/reactions", member(s.memberMessage(s.react)))
+	mux.Handle("POST /api/channels/{id}/images", member(s.memberChannel(s.upload)))
+	mux.Handle("POST /api/rooms/{room}/images", member(s.memberRoom(s.upload)))
 	mux.Handle("DELETE /api/messages/{id}", member(s.memberMessage(s.remove)))
 
 	mux.HandleFunc("GET /api/guest/messages", s.guestRoom(s.list))
 	mux.Handle("POST /api/guest/messages", s.Auth.CSRF(s.guestRoom(s.send)))
+	mux.Handle("POST /api/guest/images", s.Auth.CSRF(s.guestRoom(s.upload)))
 	mux.Handle("POST /api/guest/messages/{id}/reactions", s.Auth.CSRF(s.guestMessage(s.react)))
 }
 
@@ -206,11 +221,20 @@ type MessageDTO struct {
 	ReplyTo    string              `json:"reply_to,omitempty"`
 	CreatedAt  int64               `json:"created_at"`
 	Reactions  map[string][]string `json:"reactions"` // emoji → 作者身份列表
+	Images     []ImageDTO          `json:"images"`
+}
+
+type ImageDTO struct {
+	ID     string `json:"id"`
+	URL    string `json:"url"`
+	Width  int64  `json:"w"`
+	Height int64  `json:"h"`
 }
 
 func toDTO(m db.Message) MessageDTO {
 	return MessageDTO{ID: m.ID, ChannelID: m.ChannelID.String, Room: m.RoomName.String, AuthorID: m.AuthorID,
-		AuthorName: m.AuthorName, Body: m.Body, ReplyTo: m.ReplyTo.String, CreatedAt: m.CreatedAt, Reactions: map[string][]string{}}
+		AuthorName: m.AuthorName, Body: m.Body, ReplyTo: m.ReplyTo.String, CreatedAt: m.CreatedAt,
+		Reactions: map[string][]string{}, Images: []ImageDTO{}}
 }
 
 // publish 把事件推给这个位置上的所有人。
@@ -268,14 +292,35 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request, _ actor, t target
 			m := &out[idx[x.MessageID]]
 			m.Reactions[x.Emoji] = append(m.Reactions[x.Emoji], x.AuthorID)
 		}
+		nids := make([]sql.NullString, len(ids))
+		for i, id := range ids {
+			nids[i] = sql.NullString{String: id, Valid: true}
+		}
+		imgs, err := s.St.Q.ListMessageImages(ctx, nids)
+		if err != nil {
+			internal(w, err)
+			return
+		}
+		for _, x := range imgs {
+			m := &out[idx[x.MessageID.String]]
+			m.Images = append(m.Images, ImageDTO{x.ID, media.URL(x.ID, x.Ext), x.Width, x.Height})
+		}
 	}
-	httpx.JSON(w, http.StatusOK, out)
+	// 图片过期、正文为空的消息不留占位
+	kept := out[:0]
+	for _, m := range out {
+		if m.Body != "" || len(m.Images) > 0 {
+			kept = append(kept, m)
+		}
+	}
+	httpx.JSON(w, http.StatusOK, kept)
 }
 
 func (s *Service) send(w http.ResponseWriter, r *http.Request, a actor, t target) {
 	var req struct {
-		Body    string `json:"body"`
-		ReplyTo string `json:"reply_to"`
+		Body    string   `json:"body"`
+		ReplyTo string   `json:"reply_to"`
+		Images  []string `json:"images"`
 	}
 	if !httpx.Decode(w, r, &req) {
 		return
@@ -289,8 +334,12 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, a actor, t target
 		return
 	}
 	body := strings.TrimSpace(req.Body)
-	if n := utf8.RuneCountInString(body); n == 0 || n > maxBody {
+	if n := utf8.RuneCountInString(body); (n == 0 && len(req.Images) == 0) || n > maxBody {
 		httpx.Error(w, http.StatusBadRequest, "bad_body", "消息不能为空，最多 2000 字")
+		return
+	}
+	if len(req.Images) > media.MaxImages {
+		httpx.Error(w, http.StatusBadRequest, "too_many_images", "一条消息最多 4 张图")
 		return
 	}
 	ctx := r.Context()
@@ -305,12 +354,46 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, a actor, t target
 			m.ReplyTo = sql.NullString{String: p.ID, Valid: true}
 		}
 	}
-	if err := s.St.Q.CreateMessage(ctx, m); err != nil {
+	dto := toDTO(db.Message{ID: m.ID, ChannelID: m.ChannelID, RoomName: m.RoomName, AuthorID: m.AuthorID,
+		AuthorName: m.AuthorName, Body: m.Body, ReplyTo: m.ReplyTo, CreatedAt: m.CreatedAt})
+	// 消息和图片一起写：图片必须是自己刚传、还没发出去的
+	tx, err := s.St.DB.BeginTx(ctx, nil)
+	if err != nil {
 		internal(w, err)
 		return
 	}
-	dto := toDTO(db.Message{ID: m.ID, ChannelID: m.ChannelID, RoomName: m.RoomName, AuthorID: m.AuthorID,
-		AuthorName: m.AuthorName, Body: m.Body, ReplyTo: m.ReplyTo, CreatedAt: m.CreatedAt})
+	defer tx.Rollback()
+	q := s.St.Q.WithTx(tx)
+	if err := q.CreateMessage(ctx, m); err != nil {
+		internal(w, err)
+		return
+	}
+	for _, id := range req.Images {
+		n, err := q.AttachImage(ctx, db.AttachImageParams{MessageID: sql.NullString{String: m.ID, Valid: true}, ID: id, Uploader: a.id})
+		if err != nil {
+			internal(w, err)
+			return
+		}
+		if n == 0 {
+			httpx.Error(w, http.StatusBadRequest, "bad_image", "图片已失效，重新粘贴一下")
+			return
+		}
+	}
+	if len(req.Images) > 0 {
+		nids := []sql.NullString{{String: m.ID, Valid: true}}
+		imgs, err := q.ListMessageImages(ctx, nids)
+		if err != nil {
+			internal(w, err)
+			return
+		}
+		for _, x := range imgs {
+			dto.Images = append(dto.Images, ImageDTO{x.ID, media.URL(x.ID, x.Ext), x.Width, x.Height})
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		internal(w, err)
+		return
+	}
 	s.publish(ctx, t, "msg.new", dto)
 	httpx.JSON(w, http.StatusOK, dto)
 }
@@ -373,11 +456,64 @@ func (s *Service) remove(w http.ResponseWriter, r *http.Request, a actor, t targ
 		internal(w, err)
 		return
 	}
+	if imgs, err := s.St.Q.DeleteMessageImages(ctx, sql.NullString{String: m.ID, Valid: true}); err == nil {
+		for _, x := range imgs {
+			media.Remove(s.DataDir, x.ID, x.Ext)
+		}
+	}
 	s.publish(ctx, t, "msg.del", struct {
 		eventRef
 		ID string `json:"id"`
 	}{eventRef{t.channelID, t.room}, m.ID})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// upload 接收一张浏览器已压缩好的图片（WebP 或 JPEG），返回 ID；发消息时再挂上。
+func (s *Service) upload(w http.ResponseWriter, r *http.Request, a actor, _ target) {
+	if !a.chat {
+		httpx.Error(w, http.StatusForbidden, "forbidden", "这个房间不允许访客发言")
+		return
+	}
+	if ok, _ := s.uploads.Allow(a.id); !ok {
+		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "传得太快了，歇一下")
+		return
+	}
+	ctx := r.Context()
+	maxKB := s.Settings.Must(ctx).ImageMaxKB
+	tooLarge := func() {
+		httpx.Error(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("图片最大 %d KB", maxKB))
+	}
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(maxKB)<<10+1))
+	if err != nil || len(b) > maxKB<<10 {
+		tooLarge()
+		return
+	}
+	ext, wd, ht, err := media.Check(b)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "bad_image", err.Error())
+		return
+	}
+	id := ulid.Make().String()
+	if err := os.MkdirAll(media.Dir(s.DataDir), 0o700); err != nil {
+		internal(w, err)
+		return
+	}
+	path := media.Path(s.DataDir, id, ext)
+	if err := os.WriteFile(path+".tmp", b, 0o600); err != nil {
+		internal(w, err)
+		return
+	}
+	if err := os.Rename(path+".tmp", path); err != nil {
+		internal(w, err)
+		return
+	}
+	if err := s.St.Q.CreateAttachment(ctx, db.CreateAttachmentParams{ID: id, Uploader: a.id, Ext: ext,
+		Bytes: int64(len(b)), Width: int64(wd), Height: int64(ht), CreatedAt: time.Now().UnixMilli()}); err != nil {
+		_ = os.Remove(path)
+		internal(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, ImageDTO{id, media.URL(id, ext), int64(wd), int64(ht)})
 }
 
 func internal(w http.ResponseWriter, err error) {

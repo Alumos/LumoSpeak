@@ -30,9 +30,12 @@ type Values struct {
 	MessageRetentionDays int    `json:"message_retention_days"` // 0 = 永久
 	TempRoomIdleMinutes  int    `json:"temp_room_idle_minutes"`
 	SessionTTLDays       int    `json:"session_ttl_days"`
-	BackupKeep           int    `json:"backup_keep"` // 0 = 不备份
-	SoundLimit           int    `json:"sound_limit"` // 每个社区最多几个音效；调小不删已有的，只是不能再传
-	BotControl           string `json:"bot_control"` // members | admins：谁能点歌和控制播放
+	BackupKeep           int    `json:"backup_keep"`          // 0 = 不备份
+	SoundLimit           int    `json:"sound_limit"`          // 每个社区最多几个音效；调小不删已有的，只是不能再传
+	BotControl           string `json:"bot_control"`          // members | admins：谁能点歌和控制播放
+	ImageRetentionDays   int    `json:"image_retention_days"` // 聊天图片保留天数，0 = 永久
+	MediaQuotaMB         int    `json:"media_quota_mb"`       // 聊天图片总量上限，超出时先删最旧的
+	ImageMaxKB           int    `json:"image_max_kb"`         // 单张图片上限
 }
 
 func Defaults() Values {
@@ -45,6 +48,9 @@ func Defaults() Values {
 		BackupKeep:           7,
 		SoundLimit:           60,
 		BotControl:           "members",
+		ImageRetentionDays:   30,
+		MediaQuotaMB:         1024,
+		ImageMaxKB:           300,
 	}
 }
 
@@ -83,7 +89,18 @@ func (v Values) Validate() *Invalid {
 	if e := inRange("backup_keep", v.BackupKeep, 0, 60); e != nil {
 		return e
 	}
-	return inRange("sound_limit", v.SoundLimit, 10, 500)
+	if e := inRange("sound_limit", v.SoundLimit, 10, 500); e != nil {
+		return e
+	}
+	if v.ImageRetentionDays != 0 {
+		if e := inRange("image_retention_days", v.ImageRetentionDays, 1, 365); e != nil {
+			return e
+		}
+	}
+	if e := inRange("media_quota_mb", v.MediaQuotaMB, 100, 51200); e != nil {
+		return e
+	}
+	return inRange("image_max_kb", v.ImageMaxKB, 100, 2048)
 }
 
 // kv 把设置编码成 settings 表的字符串值。
@@ -98,6 +115,9 @@ func (v Values) kv() map[string]string {
 		"session_ttl_days":       strconv.Itoa(v.SessionTTLDays),
 		"backup_keep":            strconv.Itoa(v.BackupKeep),
 		"sound_limit":            strconv.Itoa(v.SoundLimit),
+		"image_retention_days":   strconv.Itoa(v.ImageRetentionDays),
+		"media_quota_mb":         strconv.Itoa(v.MediaQuotaMB),
+		"image_max_kb":           strconv.Itoa(v.ImageMaxKB),
 		"bot_control":            v.BotControl,
 	}
 }
@@ -123,6 +143,9 @@ func parse(m map[string]string) Values {
 		"session_ttl_days":       &v.SessionTTLDays,
 		"backup_keep":            &v.BackupKeep,
 		"sound_limit":            &v.SoundLimit,
+		"image_retention_days":   &v.ImageRetentionDays,
+		"media_quota_mb":         &v.MediaQuotaMB,
+		"image_max_kb":           &v.ImageMaxKB,
 	} {
 		if n, err := strconv.Atoi(m[key]); err == nil {
 			*dst = n
@@ -146,6 +169,9 @@ func parse(m map[string]string) Values {
 			{&v.SessionTTLDays, v.SessionTTLDays >= 1 && v.SessionTTLDays <= 365, d.SessionTTLDays},
 			{&v.BackupKeep, v.BackupKeep >= 0 && v.BackupKeep <= 60, d.BackupKeep},
 			{&v.SoundLimit, v.SoundLimit >= 10 && v.SoundLimit <= 500, d.SoundLimit},
+			{&v.ImageRetentionDays, v.ImageRetentionDays >= 0 && v.ImageRetentionDays <= 365, d.ImageRetentionDays},
+			{&v.MediaQuotaMB, v.MediaQuotaMB >= 100 && v.MediaQuotaMB <= 51200, d.MediaQuotaMB},
+			{&v.ImageMaxKB, v.ImageMaxKB >= 100 && v.ImageMaxKB <= 2048, d.ImageMaxKB},
 		} {
 			if !fix.ok {
 				*fix.n = fix.defval
@@ -175,7 +201,8 @@ func Diff(a, b Values) []Change {
 }
 
 var keys = []string{"registration_mode", "anon_temp_rooms", "guest_default_perms",
-	"message_retention_days", "temp_room_idle_minutes", "session_ttl_days", "backup_keep", "sound_limit", "bot_control"}
+	"message_retention_days", "temp_room_idle_minutes", "session_ttl_days", "backup_keep", "sound_limit", "bot_control",
+	"image_retention_days", "media_quota_mb", "image_max_kb"}
 
 type Service struct {
 	St *store.Store

@@ -22,6 +22,7 @@ import (
 	"lumospeak/server/internal/guest"
 	"lumospeak/server/internal/httpx"
 	"lumospeak/server/internal/lk"
+	"lumospeak/server/internal/media"
 	"lumospeak/server/internal/music"
 	"lumospeak/server/internal/presence"
 	"lumospeak/server/internal/settings"
@@ -183,6 +184,7 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 		SessionTTL: func(ctx context.Context) time.Duration {
 			return time.Duration(settingsSvc.Must(ctx).SessionTTLDays) * 24 * time.Hour
 		},
+		ImageMaxKB: func(ctx context.Context) int { return settingsSvc.Must(ctx).ImageMaxKB },
 	}
 	adminSvc := &admin.Service{St: st, Auth: authSvc, Settings: settingsSvc, DataDir: cfg.DataDir, DBPath: cfg.Path("lumo.db")}
 	go adminSvc.Janitor(ctx)
@@ -191,7 +193,7 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 
 	guestSvc := &guest.Service{St: st, Auth: authSvc, Space: spaceSvc, Keys: keys, Rooms: rooms, Presence: pres, Settings: settingsSvc}
 	go guestSvc.Janitor(ctx)
-	chatSvc := &chat.Service{St: st, Auth: authSvc, Space: spaceSvc, Guests: guestSvc, Rooms: rooms, Hub: pres.Hub}
+	chatSvc := &chat.Service{St: st, Auth: authSvc, Space: spaceSvc, Guests: guestSvc, Rooms: rooms, Hub: pres.Hub, Settings: settingsSvc, DataDir: cfg.DataDir}
 
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -204,6 +206,7 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 	chatSvc.Routes(api)
 	adminSvc.Routes(api)
 	soundSvc.Routes(api)
+	media.Routes(api, cfg.DataDir)
 	(&music.Service{Auth: authSvc, Guests: guestSvc, Settings: settingsSvc, Keys: keys, BotURL: cfg.BotURL}).Routes(api)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "接口不存在")
