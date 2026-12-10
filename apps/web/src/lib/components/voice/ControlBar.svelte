@@ -13,6 +13,8 @@
 	import IconButton from '#lib/components/shell/IconButton.svelte';
 	import ReactButton from './ReactButton.svelte';
 	import SoundBoard from './SoundBoard.svelte';
+	import MusicButton from '#lib/components/music/MusicButton.svelte';
+	import PlayBar from '#lib/components/music/PlayBar.svelte';
 	import { prefs, savePrefs } from '#lib/audio/prefs.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
 
@@ -26,6 +28,7 @@
 	}
 </script>
 
+<PlayBar />
 <footer class="flex h-16 items-center justify-between border-t border-line bg-bg-1 px-4">
 	<div class="flex items-center gap-1">
 		<IconButton
@@ -53,6 +56,7 @@
 		</IconButton>
 		<ReactButton />
 		<SoundBoard {canManage} />
+		<MusicButton />
 		<IconButton label="屏幕共享" class="max-[639px]:hidden" disabled><MonitorUp /></IconButton>
 		<IconButton label="30 秒回放" class="max-[639px]:hidden" disabled><History /></IconButton>
 		{@render extra?.()}

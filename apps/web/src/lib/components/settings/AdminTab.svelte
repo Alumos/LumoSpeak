@@ -100,20 +100,25 @@
 		temp_room_idle_minutes: '临时房间空闲分钟',
 		session_ttl_days: '会话有效天数',
 		backup_keep: '备份份数',
-		sound_limit: '音效上限'
+		sound_limit: '音效上限',
+		bot_control: '点歌权限'
 	};
 	const VALUES: Record<string, string> = {
 		invite: '邀请制',
 		open: '开放',
 		closed: '关闭',
+		members: '所有成员',
+		admins: '仅管理员',
 		true: '开',
 		false: '关'
 	};
 	const show = (v: string) => {
 		if (v in VALUES) return VALUES[v];
 		if (v.startsWith('{')) {
-			const p = JSON.parse(v) as { speak: boolean; chat: boolean };
-			return [p.speak && '说话', p.chat && '聊天'].filter(Boolean).join('、') || '无';
+			const p = JSON.parse(v) as { speak: boolean; chat: boolean; music?: boolean };
+			return (
+				[p.speak && '说话', p.chat && '聊天', p.music && '点歌'].filter(Boolean).join('、') || '无'
+			);
 		}
 		return v;
 	};
@@ -174,7 +179,11 @@
 			value={perms}
 			onValueChange={(v: string[]) =>
 				draft &&
-				(draft.guest_default_perms = { speak: v.includes('speak'), chat: v.includes('chat') })}
+				(draft.guest_default_perms = {
+					speak: v.includes('speak'),
+					chat: v.includes('chat'),
+					music: v.includes('music')
+				})}
 		>
 			<ToggleGroup.Item
 				value="speak"
@@ -187,6 +196,34 @@
 				class="px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1"
 			>
 				聊天
+			</ToggleGroup.Item>
+			<ToggleGroup.Item
+				value="music"
+				class="px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1"
+			>
+				点歌
+			</ToggleGroup.Item>
+		</ToggleGroup.Root>
+	</Row>
+	<Row label="谁能点歌">
+		<ToggleGroup.Root
+			type="single"
+			variant="outline"
+			value={draft.bot_control}
+			onValueChange={(v: string) =>
+				draft && (v === 'members' || v === 'admins') && (draft.bot_control = v)}
+		>
+			<ToggleGroup.Item
+				value="members"
+				class="px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1"
+			>
+				所有成员
+			</ToggleGroup.Item>
+			<ToggleGroup.Item
+				value="admins"
+				class="px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1"
+			>
+				仅管理员
 			</ToggleGroup.Item>
 		</ToggleGroup.Root>
 	</Row>

@@ -59,7 +59,7 @@ docker compose up -d
 - LiveKit 通过 `--key-file /data/livekit-keys.yaml` 读取密钥（YAML `lumo: <secret>`）。LiveKit 要求这个文件的 others 权限位为 0，`lumo init` 以 600 权限写出。LiveKit 官方镜像以 root 运行，可以读取。
 - `rtc.tcp_port: 0` 关闭 ICE-TCP（LiveKit 只在 `tcp_port != 0` 时监听 TCP；默认值 7881 会与 lumo-server 冲突）。`rtc.udp_port: 7881` 启用单端口 UDP mux，不能同时设置 `port_range_start/end`，否则默认使用 50000–60000 端口段。
 - LiveKit webhook 在 M1 启用（`livekit.yaml.example` 中已经写好，处于注释状态）。
-- 音乐 Bot（`lumo-bot`，镜像 `lumospeak-bot`）在 M4 加入 compose。届时增加 `BOT_INTERNAL_URL: http://lumo-bot:8090` 和 `./music:/music:ro` 挂载。
+- 音乐 Bot（`lumo-bot`，镜像 `lumospeak-bot`）：compose 里已包含，lumo-server 通过 `BOT_INTERNAL_URL: http://lumo-bot:8090` 转发指令；把歌放进部署目录的 `./music/`（只读挂载，支持子目录，不跟随符号链接）。不需要音乐时删掉 `lumo-bot` 服务和 `BOT_INTERNAL_URL` 一行即可。Bot 以 root 启动读取 0600 的密钥文件后立即降到 nobody，`./music` 需要对其他用户可读。
 - 如果要把 7881 换成别的端口号，compose 的两处 `ports` 和 `rtc.udp_port` 要一起改。
 - 不使用 host 网络：只转发一个 UDP 端口，Docker NAT 带来的额外开销只有微秒级，可以忽略。
 

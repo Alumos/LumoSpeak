@@ -34,6 +34,8 @@
 - 2026-12-09T14:12Z [CODE] M1 实现取舍：房间名 ch_<channel_id>、身份 u:<user_id>；默认社区“LumoSpeak”+语音频道“排位冲分/娱乐局”（站长 setup 时创建，旧库启动时补建）；注册后加入全部社区；邀请码 8 位去易混字符、输入不区分大小写；语音门限放在 AudioWorklet（后台标签页不被节流），关门输出静音由 DTX 停发，与闭麦区分；发布 32 kbps（hd 48 kbps）+ DTX + RED；个人语音偏好只存 localStorage；按键说话只在页面有焦点时有效；布局三档断点 960/640。
 - 2026-12-09T14:45Z [CODE] M2 取舍：访客权限暂固定 speak+chat；/guest/join 只建身份，令牌走 /guest/rtc-token；成员凭口令进房免密码；踢访客任何有权进房的成员可做，踢成员需管理员/创建者；作废临时房间口令即 DeleteRoom；Janitor 每分钟检查临时房间（last_active_at 持久化，重启不误删）；匿名建临时房间开关推迟到 M3。
 - 2026-12-10T07:40+08:00 [CODE] M4 音效格式取舍：浏览器端解码并规范化为 24 kHz 单声道 16 位 WAV（≤5 秒≈240 KB），服务端只校验不转码，lumo-server 不引入 ffmpeg（与 docs/02 原文“服务端转码为 Opus”不同，已改文档）。音效文件按 ULID 公开、immutable 缓存。
+- 2026-12-10T08:10+08:00 [CODE] M4c 音乐 Bot 取舍：状态放 bot:dj 参与者 attributes（lumo.dj，需 canUpdateOwnMetadata，Bot 自签令牌）而非 /ws bot.state；共享音量与闪避都在客户端；直链由 Bot 自己下载（publicOnly 拦内网）再喂 ffmpeg；server→bot 用 LiveKit 密钥签的 sub=lumo-server 短期 JWT；访客走 /api/guest/bot（访客 Cookie Path=/api/guest）。
+- 2026-12-10T08:10+08:00 [TOOL] 本机 pion/Chromium 都不收集回环 ICE 候选，本地 LiveKit 只听 lo0 → Bot 真连测试放 CI（bot-live 作业，livekit --dev --network host）。
 
 ## [PROGRESS]
 - 2026-12-09T12:40Z [TOOL] 新增 README.md、AGENTS.md、docs/01–06（共约 900 行）；仓库仍非 git 仓库，无代码。
@@ -73,6 +75,7 @@
 - 2026-12-10T07:15+08:00 [TOOL] 本地开发库把 tester_a 提升为 admin 以测试管理页。
 - [PLANS] 下一步 M4：音效板、音乐 Bot、飘屏表情（见 docs/06）。头像上传、图片与音效的保留项随 M4 媒体管线一起做。
 - 2026-12-10T07:40+08:00 [TOOL] M4a 飘屏表情（852ce97）、M4b 音效板完成：session 增加 onPeerData/sendData（参与者 data 与服务器 data 分开）；internal/sound（WAV 校验、上传/列表/删除/文件、孤儿清理）、迁移 00006、settings.sound_limit；前端 wav.ts、soundboard store、SoundBoard 面板、Hotkeys 数字键。下一步 M4c 音乐 Bot。
+- 2026-12-10T08:10+08:00 [TOOL] M4 代码完成：M4b 音效板（c210210）、M4c part1 lumo-bot（36f3162）、part2 server 转发 internal/music + bot_control 设置 + 前端 PlayBar/MusicButton/闪避。下一步 M5（按 docs/06）；VPS 待验项见 docs/06 M4 状态。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。

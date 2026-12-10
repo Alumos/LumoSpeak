@@ -13,6 +13,7 @@ export interface VoicePrefs {
 	deafenKey: string;
 	sfxVolume: number; // 0..1，音效板音量，只影响自己听到的
 	sfxKeys: boolean; // 数字键 1–9 触发前 9 个音效
+	duck: boolean; // 有人说话时压低音乐
 }
 
 const KEY = 'lumo.voice';
@@ -26,7 +27,8 @@ const defaults: VoicePrefs = {
 	muteKey: 'Ctrl+Shift+KeyM',
 	deafenKey: 'Ctrl+Shift+KeyD',
 	sfxVolume: 0.8,
-	sfxKeys: true
+	sfxKeys: true,
+	duck: true
 };
 
 function load(): VoicePrefs {

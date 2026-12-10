@@ -14,6 +14,7 @@ type Config struct {
 	DataDir        string // LUMO_DATA
 	Addr           string // LUMO_ADDR
 	LiveKitURL     string // LIVEKIT_INTERNAL_URL；为空时 /rtc 返回 503
+	BotURL         string // BOT_INTERNAL_URL；为空表示没有部署音乐 Bot
 	TLSCert        string // LUMO_TLS_CERT
 	TLSKey         string // LUMO_TLS_KEY
 	TrustedProxies []netip.Prefix
@@ -26,6 +27,7 @@ func Load() (Config, error) {
 		DataDir:        env("LUMO_DATA", "/data"),
 		Addr:           env("LUMO_ADDR", ":7881"),
 		LiveKitURL:     env("LIVEKIT_INTERNAL_URL", "http://livekit:7880"),
+		BotURL:         strings.TrimRight(os.Getenv("BOT_INTERNAL_URL"), "/"),
 		TLSCert:        os.Getenv("LUMO_TLS_CERT"),
 		TLSKey:         os.Getenv("LUMO_TLS_KEY"),
 		ClientIPHeader: strings.TrimSpace(os.Getenv("LUMO_CLIENT_IP_HEADER")),

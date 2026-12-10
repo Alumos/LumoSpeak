@@ -84,7 +84,8 @@ export interface GuestInfo {
 export interface SiteSettings {
 	registration_mode: 'invite' | 'open' | 'closed';
 	anon_temp_rooms: boolean;
-	guest_default_perms: { speak: boolean; chat: boolean };
+	guest_default_perms: { speak: boolean; chat: boolean; music: boolean };
+	bot_control: 'members' | 'admins';
 	message_retention_days: number;
 	temp_room_idle_minutes: number;
 	session_ttl_days: number;

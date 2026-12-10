@@ -270,7 +270,7 @@ func (s *Service) insertCode(ctx context.Context, req codeReq, kind, channelID, 
 	dp := defaultPerms
 	if s.Settings != nil {
 		g := s.Settings.Must(ctx).GuestPerms
-		dp.Speak, dp.Chat = g.Speak, g.Chat
+		dp.Speak, dp.Chat, dp.Music = g.Speak, g.Chat, g.Music
 	}
 	perms, _ := json.Marshal(dp)
 	p := db.CreateJoinCodeParams{

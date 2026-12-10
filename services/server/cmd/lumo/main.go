@@ -22,6 +22,7 @@ import (
 	"lumospeak/server/internal/guest"
 	"lumospeak/server/internal/httpx"
 	"lumospeak/server/internal/lk"
+	"lumospeak/server/internal/music"
 	"lumospeak/server/internal/presence"
 	"lumospeak/server/internal/settings"
 	"lumospeak/server/internal/sound"
@@ -203,6 +204,7 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 	chatSvc.Routes(api)
 	adminSvc.Routes(api)
 	soundSvc.Routes(api)
+	(&music.Service{Auth: authSvc, Guests: guestSvc, Settings: settingsSvc, Keys: keys, BotURL: cfg.BotURL}).Routes(api)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "接口不存在")
 	})

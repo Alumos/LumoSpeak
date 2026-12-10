@@ -19,6 +19,7 @@ import (
 type Perms struct {
 	Speak bool `json:"speak"`
 	Chat  bool `json:"chat"`
+	Music bool `json:"music"` // 点歌（还要 bot_control = members）
 }
 
 // Values 是全部可在管理后台修改的设置。JSON 字段名即 settings 表的 key。
@@ -31,6 +32,7 @@ type Values struct {
 	SessionTTLDays       int    `json:"session_ttl_days"`
 	BackupKeep           int    `json:"backup_keep"` // 0 = 不备份
 	SoundLimit           int    `json:"sound_limit"` // 每个社区最多几个音效；调小不删已有的，只是不能再传
+	BotControl           string `json:"bot_control"` // members | admins：谁能点歌和控制播放
 }
 
 func Defaults() Values {
@@ -42,6 +44,7 @@ func Defaults() Values {
 		SessionTTLDays:       30,
 		BackupKeep:           7,
 		SoundLimit:           60,
+		BotControl:           "members",
 	}
 }
 
@@ -61,6 +64,9 @@ func (v Values) Validate() *Invalid {
 	case "invite", "open", "closed":
 	default:
 		return &Invalid{"registration_mode", "只能是 invite、open 或 closed"}
+	}
+	if v.BotControl != "members" && v.BotControl != "admins" {
+		return &Invalid{"bot_control", "只能是 members 或 admins"}
 	}
 	if v.MessageRetentionDays != 0 {
 		if e := inRange("message_retention_days", v.MessageRetentionDays, 7, 3650); e != nil {
@@ -92,6 +98,7 @@ func (v Values) kv() map[string]string {
 		"session_ttl_days":       strconv.Itoa(v.SessionTTLDays),
 		"backup_keep":            strconv.Itoa(v.BackupKeep),
 		"sound_limit":            strconv.Itoa(v.SoundLimit),
+		"bot_control":            v.BotControl,
 	}
 }
 
@@ -100,6 +107,9 @@ func parse(m map[string]string) Values {
 	v := Defaults()
 	if s, ok := m["registration_mode"]; ok {
 		v.RegistrationMode = s
+	}
+	if s, ok := m["bot_control"]; ok {
+		v.BotControl = s
 	}
 	if b, err := strconv.ParseBool(m["anon_temp_rooms"]); err == nil {
 		v.AnonTempRooms = b
@@ -122,6 +132,9 @@ func parse(m map[string]string) Values {
 	if v.Validate() != nil { // 逐项回退，坏掉的一项不影响其他项
 		if v.RegistrationMode != "invite" && v.RegistrationMode != "open" && v.RegistrationMode != "closed" {
 			v.RegistrationMode = d.RegistrationMode
+		}
+		if v.BotControl != "members" && v.BotControl != "admins" {
+			v.BotControl = d.BotControl
 		}
 		for _, fix := range []struct {
 			n      *int
@@ -162,7 +175,7 @@ func Diff(a, b Values) []Change {
 }
 
 var keys = []string{"registration_mode", "anon_temp_rooms", "guest_default_perms",
-	"message_retention_days", "temp_room_idle_minutes", "session_ttl_days", "backup_keep", "sound_limit"}
+	"message_retention_days", "temp_room_idle_minutes", "session_ttl_days", "backup_keep", "sound_limit", "bot_control"}
 
 type Service struct {
 	St *store.Store

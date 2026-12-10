@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 	"github.com/livekit/server-sdk-go/v2/pkg/oggreader"
@@ -174,14 +175,20 @@ func (m *Manager) ensure(name string) (*Player, error) {
 func (p *Player) connectLocked() error {
 	cb := lksdk.NewRoomCallback()
 	cb.OnDisconnected = func() { go p.close() }
-	room, err := lksdk.ConnectToRoom(p.m.LiveKitURL, lksdk.ConnectInfo{
-		APIKey:              p.m.Keys.Key,
-		APISecret:           p.m.Keys.Secret,
-		RoomName:            p.name,
-		ParticipantName:     "Lumo DJ",
-		ParticipantIdentity: Identity,
-		ParticipantMetadata: `{"kind":"bot"}`,
-	}, cb, lksdk.WithAutoSubscribe(false))
+	// 自己签令牌：要更新自己的 attributes（canUpdateOwnMetadata），不需要订阅别人的声音
+	yes, no := true, false
+	at := auth.NewAccessToken(p.m.Keys.Key, p.m.Keys.Secret)
+	at.SetIdentity(Identity).SetName("Lumo DJ").SetMetadata(`{"kind":"bot"}`).SetValidFor(time.Hour).
+		SetVideoGrant(&auth.VideoGrant{
+			RoomJoin: true, Room: p.name,
+			CanPublish: &yes, CanPublishData: &yes, CanSubscribe: &no, CanUpdateOwnMetadata: &yes,
+			CanPublishSources: []string{"microphone"},
+		})
+	tok, err := at.ToJWT()
+	if err != nil {
+		return err
+	}
+	room, err := lksdk.ConnectToRoomWithToken(p.m.LiveKitURL, tok, cb, lksdk.WithAutoSubscribe(false))
 	if err != nil {
 		return err
 	}

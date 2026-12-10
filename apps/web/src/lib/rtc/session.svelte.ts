@@ -13,6 +13,36 @@ import { api, ApiError } from '#lib/api/client.js';
 import { MicGraph } from '#lib/audio/mic.js';
 import { prefs } from '#lib/audio/prefs.svelte.js';
 import { setVolume, volumeOf } from '#lib/audio/volumes.svelte.js';
+import { Ducker, SpeechMeter } from '#lib/audio/duck.js';
+
+export const DJ_IDENTITY = 'bot:dj';
+
+export interface DjTrack {
+	id: string;
+	kind: 'lib' | 'url';
+	title: string;
+	by: string;
+	dur_ms: number; // 0 = 未知
+}
+
+/** 音乐 Bot 的播放状态，来自 bot:dj 参与者的 attributes（lumo.dj）。 */
+export interface DjState {
+	present: boolean;
+	now: (DjTrack & { pos_ms: number }) | null;
+	queue: DjTrack[];
+	paused: boolean;
+	volume: number;
+	at: number; // 收到这份状态时的 performance.now()，用来推算播放位置
+}
+
+function parseDj(raw: string): DjState | null {
+	if (!raw) return null;
+	try {
+		return { ...(JSON.parse(raw) as Omit<DjState, 'at'>), at: performance.now() };
+	} catch {
+		return null;
+	}
+}
 
 export interface Peer {
 	identity: string;
@@ -79,6 +109,7 @@ class VoiceSession {
 	rtt = $derived(this.net.rtt);
 	loss = $derived(this.net.loss);
 	error = $state('');
+	dj = $state<DjState | null>(null);
 
 	mic: MicGraph | null = null;
 	private room: Room | null = null;
@@ -86,6 +117,10 @@ class VoiceSession {
 	private audioBox: HTMLElement | null = null;
 	private statsTimer: ReturnType<typeof setInterval> | undefined;
 	private mutedBeforeDeafen = false;
+	private djRaw = '';
+	private meter = new SpeechMeter();
+	private ducker = new Ducker();
+	private duckTimer: ReturnType<typeof setInterval> | undefined;
 	private dataHandlers = new Map<string, Set<(msg: unknown) => void>>();
 
 	private peerHandlers = new Map<string, Set<(msg: unknown, from: string) => void>>();
@@ -187,6 +222,12 @@ class VoiceSession {
 
 	async leave() {
 		clearInterval(this.statsTimer);
+		clearInterval(this.duckTimer);
+		this.duckTimer = undefined;
+		this.meter.close();
+		this.ducker.reset();
+		this.djRaw = '';
+		this.dj = null;
 		const room = this.room;
 		this.room = null;
 		this.pub = null;
@@ -260,8 +301,28 @@ class VoiceSession {
 	private applyVolumes() {
 		this.room?.remoteParticipants.forEach((p) => {
 			const pv = volumeOf(p.identity);
-			p.setVolume(this.deafened || pv.muted ? 0 : pv.v);
+			let v = this.deafened || pv.muted ? 0 : pv.v;
+			// Bot：个人音量 × 共享音量 × 闪避系数
+			if (p.identity === DJ_IDENTITY) v *= (this.dj?.volume ?? 1) * this.ducker.factor;
+			p.setVolume(v);
 		});
+	}
+
+	/** Bot 在房间里时每 40 ms 检测一次有没有人说话。 */
+	private syncDuck() {
+		const on = !!this.dj?.present;
+		if (on && !this.duckTimer) {
+			this.duckTimer = setInterval(() => {
+				const before = this.ducker.factor;
+				const speaking =
+					prefs.duck && !this.deafened && this.meter.speaking((who) => volumeOf(who).muted);
+				if (this.ducker.step(performance.now(), speaking) !== before) this.applyVolumes();
+			}, 40);
+		} else if (!on && this.duckTimer) {
+			clearInterval(this.duckTimer);
+			this.duckTimer = undefined;
+			this.ducker.reset();
+		}
 	}
 
 	private wire(room: Room) {
@@ -279,17 +340,20 @@ class VoiceSession {
 				if (track.kind !== Track.Kind.Audio) return;
 				const el = track.attach();
 				this.box().append(el);
-				const pv = volumeOf(participant.identity);
-				participant.setVolume(this.deafened || pv.muted ? 0 : pv.v);
+				if (!participant.identity.startsWith('bot:') && track.sid)
+					this.meter.add(track.sid, participant.identity, track.mediaStreamTrack);
+				this.applyVolumes();
 				refresh();
 			})
 			.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
 				track.detach().forEach((el) => el.remove());
+				if (track.sid) this.meter.remove(track.sid);
 				refresh();
 			})
 			.on(RoomEvent.Reconnecting, () => (this.phase = 'reconnecting'))
 			.on(RoomEvent.Reconnected, () => (this.phase = 'connected'))
 			.on(RoomEvent.ParticipantMetadataChanged, refresh)
+			.on(RoomEvent.ParticipantAttributesChanged, refresh)
 			.on(
 				RoomEvent.DataReceived,
 				(payload: Uint8Array, participant?: Participant, _kind?: unknown, topic?: string) => {
@@ -335,6 +399,13 @@ class VoiceSession {
 		list[0].micMuted = this.micMuted;
 		room.remoteParticipants.forEach((p) => list.push(peerOf(p, false)));
 		this.peers = list;
+		const raw = room.remoteParticipants.get(DJ_IDENTITY)?.attributes['lumo.dj'] ?? '';
+		if (raw !== this.djRaw) {
+			this.djRaw = raw;
+			this.dj = parseDj(raw);
+			this.applyVolumes();
+			this.syncDuck();
+		}
 	}
 
 	private lastBytes: { at: number; sent: number; recv: number } | null = null;

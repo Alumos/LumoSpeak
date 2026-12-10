@@ -24,6 +24,7 @@ services:
     environment:
       LUMO_DATA: /data
       LIVEKIT_INTERNAL_URL: http://livekit:7880 # 容器内部地址，不对外
+      BOT_INTERNAL_URL: http://lumo-bot:8090 # 不部署音乐 Bot 时删掉这一行和下面的 lumo-bot
     volumes: ["./data:/data"]
     healthcheck:
       test: ["CMD", "/lumo", "healthcheck"]
@@ -46,4 +47,20 @@ services:
     depends_on:
       lumo-init: { condition: service_completed_successfully }
 
-  # lumo-bot（音乐机器人）在 M4 加入。
+  lumo-bot: # 音乐机器人：只在内部网络监听 8090，由 lumo-server 转发指令
+    image: ghcr.io/${GH_OWNER}/lumospeak-bot:${TAG:-latest}
+    restart: unless-stopped
+    environment:
+      LIVEKIT_URL: ws://livekit:7880
+    volumes:
+      - ./data:/data:ro # 只读取 livekit-keys.yaml
+      - ./music:/music:ro # 本地曲库，站长自己往里放歌
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/lumo-bot", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+    depends_on:
+      lumo-init: { condition: service_completed_successfully }
+      livekit: { condition: service_started }

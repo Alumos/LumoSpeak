@@ -67,7 +67,7 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | 成员 | `u:<user_id>` | `roomJoin`、`canSubscribe`、`canPublish`（来源限 microphone、screen_share、screen_share_audio）、`canPublishData` |
 | 管理员 | `u:<user_id>` | 同上，并在 metadata 标记 `role:admin`；管理操作走 API，不直接使用 `roomAdmin` |
 | 访客 | `guest:<guest_id>` | 由 `guest_perms` 决定；最少为 `roomJoin` + `canSubscribe` |
-| Bot | `bot:dj` | `canPublish`（microphone 来源，立体声）、`canPublishData`、`hidden=false` |
+| Bot | `bot:dj` | `canPublish`（只限 microphone 来源，立体声）、`canPublishData`、`canUpdateOwnMetadata`（播放状态写在 attributes `lumo.dj`）、`canSubscribe=false`、`hidden=false`；令牌由 lumo-bot 用同一对 LiveKit 密钥自己签发 |
 
 参与者 metadata（JSON）：`{"kind":"user|guest|bot","role":"member|admin","avatar":"...","replay":false}`
 
@@ -136,8 +136,12 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | POST | `/spaces/{id}/sounds` | multipart：`name`（1–20 字）+ `file`（24 kHz 单声道 16 位 PCM WAV，≤ 5 秒、≤ 300 KB，否则 400 `bad_audio`）；达到 `sound_limit` 时 409；每人每分钟 10 次 |
 | DELETE | `/sounds/{id}` | 上传者本人，或社区 / 站点管理员 |
 | GET | `/sounds/{id}.wav` | 文件，公开（ID 不可猜，房间里的访客也要能播放），`Cache-Control: public, max-age=31536000, immutable`，可走 CDN。存放在 `data/media/sounds/`，每天清理库里没有记录的孤儿文件 |
-| POST | `/rooms/{room}/bot` | `{action: join|leave|play|pause|skip|seek|volume|reorder, ...}` |
-| GET | `/rooms/{room}/bot` | 播放队列与当前曲目 |
+| GET | `/rooms/{room}/bot` | 播放状态 `{present, now, queue, paused, volume, control}`；`control` 表示自己能否控制。没部署 Bot 时 503 `bot_disabled` |
+| GET | `/rooms/{room}/bot/library?q=` | 搜索本地曲库（路径子串，最多 50 条）：`[{id, title}]` |
+| POST | `/rooms/{room}/bot` | `{action, ...}`：`play {kind: lib|url, ref}` 点歌（Bot 不在就自动进房；不带 ref 为继续）、`pause`、`skip`、`seek {ms}`、`volume {volume: 0–1}`、`reorder {id, to}`、`remove {id}`、`join`、`leave`。点歌人取服务端身份；`bot_control=admins` 时只有房间管理员可用，访客还要口令有 `music` 权限；每人每分钟 30 条 |
+| GET/POST | `/guest/bot`、GET `/guest/bot/library` | 访客版（访客 Cookie 只发往 `/api/guest`），房间即访客所在房间 |
+
+播放状态由 Bot 写在自己参与者的 attributes `lumo.dj` 里，房间里所有人直接从 LiveKit 收到（含晚进来的人），不经过 `/ws`。客户端按收到状态的本地时刻推算播放进度。
 
 ### 3.5 内部接口
 
@@ -145,6 +149,8 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | --- | --- | --- |
 | POST | `/hooks/livekit` | LiveKit webhook（完整路径 `/api/hooks/livekit`），由 LiveKit 在 compose 内部网络调用；签名校验失败一律返回 404 |
 | GET | `/healthz` | 健康检查（明文 HTTP 访问也不跳转，供容器健康检查使用） |
+
+lumo-bot 的内部接口（`BOT_INTERNAL_URL`，默认 `http://lumo-bot:8090`，只在 compose 网络内）：`GET /rooms/{room}`、`POST /rooms/{room}`、`GET /library?q=`、`GET /healthz`。除 healthz 外都要带 `Authorization: Bearer <JWT>`：用 LiveKit 密钥签发、`sub=lumo-server`、有效期 1 分钟。
 
 ## 4. WebSocket `/ws`
 
@@ -159,7 +165,6 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | `msg.new` / `msg.del` | 消息 / `{channel_id, id}` | 只用于文字频道；`msg.edit` 暂未实现 |
 | `reaction` | `{channel_id, message_id, emoji, author_id, on}` | |
 | `channel.update` | 频道变化 | |
-| `bot.state` | `{room, now, queue, paused, volume}` | 播放状态 |
 | `kicked` | `{room, reason}` | 被移出 |
 | `pong` | `{}` | 回应 `ping` |
 
