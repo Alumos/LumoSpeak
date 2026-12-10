@@ -81,6 +81,13 @@ func (s *RoomService) UpdateParticipant(ctx context.Context, room, identity, nam
 		map[string]string{"room": room, "identity": identity, "name": name, "metadata": metadata}, &out)
 }
 
+// SetAttributes 只更新参与者的 attributes；值为空字符串表示删除该项，不影响名字和 metadata。
+func (s *RoomService) SetAttributes(ctx context.Context, room, identity string, attrs map[string]string) error {
+	var out struct{}
+	return s.call(ctx, "UpdateParticipant", VideoGrant{RoomAdmin: true, Room: room},
+		map[string]any{"room": room, "identity": identity, "attributes": attrs}, &out)
+}
+
 // SendData 以服务器身份向房间里的所有人发送一条可靠的 data 消息。
 func (s *RoomService) SendData(ctx context.Context, room, topic string, data []byte) error {
 	var out struct{}

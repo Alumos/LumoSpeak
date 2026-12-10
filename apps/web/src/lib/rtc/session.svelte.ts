@@ -50,6 +50,13 @@ export interface Peer {
 	isLocal: boolean;
 	micMuted: boolean;
 	kind: string;
+	replay: boolean; // 开着 30 秒回放缓存（向所有人显示）
+}
+
+/** 接收房间里的音轨（本地麦克风 + 远端），供回放缓存等本地处理使用。 */
+export interface AudioTap {
+	add(key: string, track: MediaStreamTrack, remote: boolean): void;
+	remove(key: string): void;
 }
 
 type Phase = 'idle' | 'connecting' | 'connected' | 'reconnecting';
@@ -92,7 +99,8 @@ function peerOf(p: Participant, isLocal: boolean): Peer {
 		name: p.name || p.identity,
 		isLocal,
 		micMuted: !mic || mic.isMuted,
-		kind
+		kind,
+		replay: p.attributes.replay === '1'
 	};
 }
 
@@ -121,6 +129,20 @@ class VoiceSession {
 	private meter = new SpeechMeter();
 	private ducker = new Ducker();
 	private duckTimer: ReturnType<typeof setInterval> | undefined;
+	private taps = new Set<AudioTap>();
+
+	/** 订阅房间音轨：立即补发已有的，之后有增减时通知；返回取消函数。 */
+	tap(t: AudioTap): () => void {
+		this.taps.add(t);
+		if (this.pub && this.mic) t.add('local', this.mic.track, false);
+		this.room?.remoteParticipants.forEach((p) =>
+			p.audioTrackPublications.forEach((pub) => {
+				const tr = pub.audioTrack;
+				if (tr?.sid) t.add(tr.sid, tr.mediaStreamTrack, true);
+			})
+		);
+		return () => this.taps.delete(t);
+	}
 	private dataHandlers = new Map<string, Set<(msg: unknown) => void>>();
 
 	private peerHandlers = new Map<string, Set<(msg: unknown, from: string) => void>>();
@@ -205,6 +227,7 @@ class VoiceSession {
 					audioPreset: { maxBitrate: tok.voice_quality === 'hd' ? 48_000 : 32_000 }
 				});
 				if (this.micMuted || this.deafened) await this.pub.mute();
+				this.taps.forEach((t) => t.add('local', mic.track, false));
 			}
 			mic.set({ muted: this.micMuted || this.deafened || !this.canSpeak });
 			if (prefs.speakerId)
@@ -342,12 +365,16 @@ class VoiceSession {
 				this.box().append(el);
 				if (!participant.identity.startsWith('bot:') && track.sid)
 					this.meter.add(track.sid, participant.identity, track.mediaStreamTrack);
+				if (track.sid) this.taps.forEach((t) => t.add(track.sid!, track.mediaStreamTrack, true));
 				this.applyVolumes();
 				refresh();
 			})
 			.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
 				track.detach().forEach((el) => el.remove());
-				if (track.sid) this.meter.remove(track.sid);
+				if (track.sid) {
+					this.meter.remove(track.sid);
+					this.taps.forEach((t) => t.remove(track.sid!));
+				}
 				refresh();
 			})
 			.on(RoomEvent.Reconnecting, () => (this.phase = 'reconnecting'))

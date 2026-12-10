@@ -128,6 +128,7 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | POST | `/guest/upgrade` | 访客原地注册：`{username, password, display_name?, invite?}`，规则同 `/auth/register`；成功后改发 `lumo_s`，并把房间里该参与者的元数据改为成员（身份不变，下次进房起为 `u:<id>`） |
 | GET/POST | `/guest/messages` | 访客读写自己所在房间的聊天；访客权限 `chat` 为假时 403 |
 | POST | `/guest/messages/{id}/reactions` | 访客点表情（只能针对本房间消息；访客不能删消息） |
+| POST | `/rooms/{room}/replay`、`/guest/replay` | `{on}` 回放缓存标记：服务器经 RoomService `UpdateParticipant` 把自己的参与者 attribute `replay` 设为 `"1"` 或删掉。客户端令牌没有 `canUpdateOwnMetadata`，标记只能由服务器写，所以开着缓存就藏不住。还没进房返回 409 |
 | POST | `/rooms/{room}/kick` | `{identity}` 踢出参与者：能进这个房间的成员都可以踢访客（访客记录同时作废）；踢成员需要社区管理员、站点管理员或临时房间创建者 |
 
 ### 3.4 音效板与 Bot
@@ -187,7 +188,6 @@ lumo-bot 的内部接口（`BOT_INTERNAL_URL`，默认 `http://lumo-bot:8090`，
 | `chat` | `{t: "msg.new" \| "msg.del" \| "reaction", d}`，`d` 带 `room` 字段；**只由服务器**经 RoomService `SendData` 发出，客户端丢弃来自参与者的 `chat` 数据，因此无法冒充 | reliable |
 | `sfx` | `{clip_id}`，由参与者发出；接收端校验 ID 格式并按发送者做 2 秒冷却，闭听时不播放 | reliable |
 | `react` | `{emoji}` 飘屏表情，由参与者发出；只接受固定的 8 个表情，按发送者 250 ms 节流，屏幕上最多同时 30 个 | lossy |
-| `replay` | `{on}` 回放缓存标记 | reliable |
 
 ## 5. 后台任务
 

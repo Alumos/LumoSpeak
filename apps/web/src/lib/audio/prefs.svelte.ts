@@ -14,6 +14,7 @@ export interface VoicePrefs {
 	sfxVolume: number; // 0..1，音效板音量，只影响自己听到的
 	sfxKeys: boolean; // 数字键 1–9 触发前 9 个音效
 	duck: boolean; // 有人说话时压低音乐
+	replay: boolean; // 30 秒回放缓存，默认关闭
 }
 
 const KEY = 'lumo.voice';
@@ -28,7 +29,8 @@ const defaults: VoicePrefs = {
 	deafenKey: 'Ctrl+Shift+KeyD',
 	sfxVolume: 0.8,
 	sfxKeys: true,
-	duck: true
+	duck: true,
+	replay: false
 };
 
 function load(): VoicePrefs {

@@ -185,3 +185,50 @@ func TestM5Images(t *testing.T) {
 		t.Fatalf("storage %+v", storage.Usage.Images)
 	}
 }
+
+func TestM5ReplayMark(t *testing.T) {
+	dir := t.TempDir()
+	if err := bootstrap.Run(dir, nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	st, err := store.Open(ctx, filepath.Join(dir, "lumo.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	lk := &fakeLiveKit{}
+	lks := httptest.NewServer(lk)
+	defer lks.Close()
+	tok, _ := bootstrap.EnsureSetupToken(dir)
+	h, _ := buildHandler(ctx, config.Config{DataDir: dir, LiveKitURL: lks.URL}, st)
+	ts := httptest.NewTLSServer(h)
+	defer ts.Close()
+
+	owner := newClient(t, ts)
+	owner.do("POST", "/api/setup", map[string]string{"token": tok, "username": "lumo", "password": "hunter2hunter2"}, nil)
+	var me struct{ User struct{ ID string } }
+	owner.do("GET", "/api/session", nil, &me)
+	var room struct{ Code string }
+	owner.do("POST", "/api/rooms", map[string]any{"password": "abcd"}, &room)
+	rn := "tmp_" + room.Code
+
+	if code := owner.do("POST", "/api/rooms/"+rn+"/replay", map[string]bool{"on": true}, nil); code != 204 {
+		t.Fatalf("member replay on %d", code)
+	}
+	if !lk.called("UpdateParticipant", `"identity":"u:`+me.User.ID+`"`) || !lk.called("UpdateParticipant", `"replay":"1"`) {
+		t.Fatalf("no attribute update: %v", lk.calls)
+	}
+	if code := owner.do("POST", "/api/rooms/tmp_NOPE00/replay", map[string]bool{"on": true}, nil); code != 404 {
+		t.Fatalf("other room %d", code)
+	}
+	g := newClient(t, ts)
+	g.do("POST", "/api/guest/join", map[string]string{"code": room.Code, "password": "abcd", "nickname": "路人"}, nil)
+	if code := g.do("POST", "/api/guest/replay", map[string]bool{"on": false}, nil); code != 204 || !lk.called("UpdateParticipant", `"replay":""`) {
+		t.Fatalf("guest replay off %d", code)
+	}
+	if code := newClient(t, ts).do("POST", "/api/guest/replay", map[string]bool{"on": true}, nil); code != 401 {
+		t.Fatalf("anonymous %d", code)
+	}
+}

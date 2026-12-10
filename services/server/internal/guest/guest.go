@@ -88,6 +88,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/join/{code}/rtc-token", member(s.handleMemberToken))
 	mux.Handle("POST /api/rooms", s.Auth.CSRF(http.HandlerFunc(s.handleCreateRoom))) // 匿名建房开关打开时不要求登录
 	mux.Handle("POST /api/rooms/{room}/kick", member(s.handleKick))
+	mux.Handle("POST /api/rooms/{room}/replay", member(s.handleMemberReplay))
 	mux.Handle("GET /api/channels/{id}/join-codes", auth.Require(http.HandlerFunc(s.handleListChannelCodes)))
 	mux.Handle("POST /api/channels/{id}/join-codes", member(s.handleCreateChannelCode))
 	mux.Handle("DELETE /api/join-codes/{code}", member(s.handleRevoke))
@@ -97,6 +98,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/guest/rtc-token", s.Auth.CSRF(http.HandlerFunc(s.handleGuestToken)))
 	mux.Handle("POST /api/guest/leave", s.Auth.CSRF(http.HandlerFunc(s.handleLeave)))
 	mux.Handle("POST /api/guest/upgrade", s.Auth.CSRF(http.HandlerFunc(s.handleUpgrade)))
+	mux.Handle("POST /api/guest/replay", s.Auth.CSRF(http.HandlerFunc(s.handleGuestReplay)))
 }
 
 // ---- 口令查询与成员进房 ----
@@ -492,6 +494,48 @@ func (s *Service) handleKick(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("kick", "room", room, "err", err)
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- 30 秒回放的透明性标记 ----
+
+// 开启回放缓存的人，名字旁向所有人显示一个标记（docs/02 §5.4）。
+// 标记由服务器写进参与者 attributes，客户端没有改自己元数据的权限，开着缓存就藏不住标记。
+func (s *Service) setReplay(w http.ResponseWriter, r *http.Request, room, identity string) {
+	var req struct {
+		On bool `json:"on"`
+	}
+	if !httpx.Decode(w, r, &req) {
+		return
+	}
+	v := ""
+	if req.On {
+		v = "1"
+	}
+	if err := s.Rooms.SetAttributes(r.Context(), room, identity, map[string]string{"replay": v}); err != nil {
+		slog.Warn("set replay attribute", "room", room, "err", err)
+		httpx.Error(w, http.StatusConflict, "not_in_room", "还没进入房间，稍后再试")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Service) handleMemberReplay(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r.Context())
+	room := r.PathValue("room")
+	if access, _ := s.roomAccess(r.Context(), u, room); !access {
+		errNotFound.Write(w)
+		return
+	}
+	s.setReplay(w, r, room, "u:"+u.ID)
+}
+
+func (s *Service) handleGuestReplay(w http.ResponseWriter, r *http.Request) {
+	g, room, _, ok := s.Current(r)
+	if !ok {
+		httpx.Error(w, http.StatusUnauthorized, "no_guest", "访客身份已失效，重新输入房间信息")
+		return
+	}
+	s.setReplay(w, r, room, "guest:"+g.ID)
 }
 
 // ---- 访客 ----

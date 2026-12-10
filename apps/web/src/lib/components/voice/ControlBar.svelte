@@ -4,7 +4,6 @@
 		AudioWaveform,
 		Headphones,
 		HeadphoneOff,
-		History,
 		Mic,
 		MicOff,
 		MonitorUp,
@@ -13,6 +12,7 @@
 	import IconButton from '#lib/components/shell/IconButton.svelte';
 	import ReactButton from './ReactButton.svelte';
 	import SoundBoard from './SoundBoard.svelte';
+	import ReplayButton from './ReplayButton.svelte';
 	import MusicButton from '#lib/components/music/MusicButton.svelte';
 	import PlayBar from '#lib/components/music/PlayBar.svelte';
 	import { prefs, savePrefs } from '#lib/audio/prefs.svelte.js';
@@ -58,7 +58,7 @@
 		<SoundBoard {canManage} />
 		<MusicButton />
 		<IconButton label="屏幕共享" class="max-[639px]:hidden" disabled><MonitorUp /></IconButton>
-		<IconButton label="30 秒回放" class="max-[639px]:hidden" disabled><History /></IconButton>
+		<ReplayButton />
 		{@render extra?.()}
 	</div>
 	<IconButton

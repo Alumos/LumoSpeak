@@ -40,6 +40,13 @@
 						{#if p.kind === 'guest'}
 							<span class="shrink-0 rounded bg-bg-3 px-1 text-[11px] text-text-3">访客</span>
 						{/if}
+						{#if p.replay}
+							<span
+								class="size-1.5 shrink-0 rounded-full bg-danger"
+								title="正在缓存最近 30 秒的声音"
+								aria-label="正在缓存最近 30 秒的声音"
+							></span>
+						{/if}
 						{#if p.micMuted}<MicOff class="size-3.5 shrink-0 text-danger" />{/if}
 						{#if !p.isLocal && volumeOf(p.identity).muted}
 							<VolumeX class="size-3.5 shrink-0 text-text-3" />
