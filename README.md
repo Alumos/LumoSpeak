@@ -20,7 +20,7 @@ Self-hosted · One port · One `docker compose up`
 LumoSpeak is a small, self-hosted voice platform for gaming groups and friends. It pairs a battle-tested WebRTC SFU ([LiveKit](https://livekit.io)) with a single Go binary that serves the web app, the API and the signaling proxy, so a whole deployment fits on one VPS and exposes exactly **one port number**.
 
 > [!NOTE]
-> First release: v0.1.0. All planned features (M0–M5) are implemented and awaiting on-server acceptance. See the [roadmap](#roadmap).
+> Current release: v0.1.1. All planned features (M0–M5) are implemented and awaiting on-server acceptance. See the [roadmap](#roadmap).
 
 ## Features
 

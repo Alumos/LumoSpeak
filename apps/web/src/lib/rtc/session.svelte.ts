@@ -623,7 +623,7 @@ function joinError(e: unknown): string {
 	if (e instanceof ApiError) return e.message;
 	if (e instanceof DOMException && e.name === 'NotAllowedError') return '浏览器没有允许使用麦克风';
 	if (e instanceof Error && /pc connection|ice|transport/i.test(e.message)) {
-		return '语音连不上：服务器的 UDP 7881 端口可能没放行';
+		return '语音连不上：UDP 7881 不通。检查服务器安全组，或关掉限制 WebRTC 的浏览器插件、代理后再试';
 	}
 	return '进不去语音，稍后再试';
 }
