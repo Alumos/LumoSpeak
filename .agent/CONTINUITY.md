@@ -93,6 +93,7 @@
 - 2026-12-10T15:50+08:00 [DISCOVERIES] ego-lite 里本地 WebRTC 媒体连不通（LiveKit 日志 removing participant without connection，手动进房也卡“连接中”），信令和移动通知正常；真实入会到 VPS 验证。
 - 2026-12-10T16:20+08:00 [TOOL] M7e：POST /api/rtc/echo-token（echo_<uid> 房间，presence 跳过 EchoPrefix）；lib/rtc/echo.ts + onset-worklet.js（DeviceCheck“测语音延迟”）；session：leave 先复位后断开、connect 不等旧房间、prefetch 令牌 60 秒、发布与播放并行、joinMs 显示在 NetworkBadge；旧房间事件用 mine() 守卫。ego-lite 验证悬停预取复用、回声测试失败路径。
 - 2026-12-10T16:20+08:00 [DECISIONS] 回声测试用浏览器双身份回环代替机器人回放（同一路径、无需 bot 和麦克风）；低延迟模式不做：Chrome jitterBufferTarget 只能抬高下限；Opus 10 ms 待 VPS 数据。
+- 2026-12-10T16:45+08:00 [TOOL] v0.2.0 发布：5fbf8a8 Prepare v0.2.0（README、compose.1panel 三处镜像），标签 v0.2.0，release 工作流成功，GHCR 两个镜像均有 v0.2.0，GitHub Release 附 compose.1panel.yaml。待用户在 VPS 升级并用回声测试、进房用时量数据。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。
