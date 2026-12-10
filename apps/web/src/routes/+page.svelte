@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { ArrowLeft, ChevronDown, Hash, Link, LogOut, Plus, Settings2 } from '@lucide/svelte';
+	import { ArrowLeft, ChevronDown, Hash, Link, LogOut, Pencil, Settings2 } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import IconButton from '#lib/components/shell/IconButton.svelte';
 	import SettingsDialog from '#lib/components/settings/SettingsDialog.svelte';
@@ -15,6 +15,10 @@
 	import ChannelTree from '#lib/components/voice/ChannelTree.svelte';
 	import ControlBar from '#lib/components/voice/ControlBar.svelte';
 	import RoomDialog from '#lib/components/voice/RoomDialog.svelte';
+	import RoomRail from '#lib/components/space/RoomRail.svelte';
+	import SpaceDialog from '#lib/components/space/SpaceDialog.svelte';
+	import ChannelDialog from '#lib/components/space/ChannelDialog.svelte';
+	import ProfileDialog from '#lib/components/space/ProfileDialog.svelte';
 	import DeviceCheck from '#lib/components/voice/DeviceCheck.svelte';
 	import Stage from '#lib/components/voice/Stage.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -26,9 +30,8 @@
 
 	const me = $derived(session.user!);
 	const inRoom = $derived(voice.phase !== 'idle');
-	const isAdmin = $derived(
-		me.site_role === 'owner' || me.site_role === 'admin' || spaces.current?.role === 'admin'
-	);
+	const siteAdmin = $derived(me.site_role === 'owner' || me.site_role === 'admin');
+	const isAdmin = $derived(siteAdmin || spaces.current?.role === 'admin');
 	const here = $derived(spaces.channel(voice.channelId));
 	let settingsOpen = $state(false);
 	let chatOpen = $state(false);
@@ -55,22 +58,31 @@
 		if (chatOpen) untrack(() => (textId = null));
 	});
 
-	// 宽屏默认打开第一个文字频道；手机上先看频道列表
-	let picked = false;
+	// 每进一个房间，宽屏默认打开它的第一个文字频道；手机上先看频道列表
+	let pickedFor: string | null = null;
 	$effect(() => {
+		const sid = spaces.channelsOf;
+		if (!sid || sid === pickedFor) return;
+		pickedFor = sid;
 		const first = spaces.channels.find((c) => c.kind === 'text');
-		if (picked || !first) return;
-		picked = true;
-		if (!inRoom && matchMedia('(min-width: 640px)').matches) textId = first.id;
+		untrack(() => {
+			textId = first && !inRoom && matchMedia('(min-width: 640px)').matches ? first.id : null;
+		});
 	});
 	let roomDialog = $state(false);
 	let roomTarget = $state<{ id: string; name: string } | null>(null);
-	const openRoom = (target: { id: string; name: string } | null) => {
+	const openRoom = (target: { id: string; name: string }) => {
 		roomTarget = target;
 		roomDialog = true;
 	};
+	let profileOpen = $state(false);
+	let spaceDialog = $state(false);
+	let spaceEditing = $state(false); // false = 新建
+	let channelDialog = $state(false);
+	let channelKind = $state<Channel['kind']>('text');
+	let channelEditing = $state<Channel | null>(null);
 
-	spaces.start().catch(() => toast.error('社区列表加载失败，刷新一下'));
+	spaces.start().catch(() => toast.error('房间列表加载失败，刷新一下'));
 	const role = session.user?.site_role; // 只在进入页面时提示一次
 	if (role === 'owner' || role === 'admin') {
 		api<{ disk_low: boolean }>('GET', '/admin/notices')
@@ -107,53 +119,55 @@
 <Hotkeys />
 
 <div
-	class="grid h-full grid-cols-[52px_240px_1fr] bg-bg-0 max-[959px]:grid-cols-[240px_1fr] max-[639px]:grid-cols-[1fr]"
+	class={[
+		'grid h-full grid-cols-[76px_248px_1fr] bg-bg-0 max-[639px]:grid-cols-[68px_1fr]',
+		mainVisible && 'max-[639px]:grid-cols-[1fr]'
+	]}
 >
-	<nav class="flex flex-col items-center gap-2 py-3 max-[959px]:hidden" aria-label="社区">
-		{#each spaces.list as s (s.id)}
-			<div class="relative">
-				{#if s.id === spaces.currentId}
-					<span class="absolute top-2 -left-[10px] h-6 w-1 rounded-r bg-text-1"></span>
-				{/if}
-				<button
-					class="grid size-10 place-items-center rounded-icon bg-brand font-medium text-white"
-					aria-label={s.name}
-					onclick={() => void spaces.select(s.id)}
-				>
-					{s.icon || [...s.name][0]}
-				</button>
-			</div>
-		{/each}
-		<span class="my-1 h-px w-6 bg-line-strong"></span>
-		<IconButton
-			label="开一个房间"
-			class="text-speak hover:text-speak"
-			onclick={() => openRoom(null)}
-		>
-			<Plus />
-		</IconButton>
-	</nav>
+	<div class={['flex min-h-0 flex-col', mainVisible && 'max-[639px]:hidden']}>
+		<RoomRail
+			onCreate={siteAdmin
+				? () => {
+						spaceEditing = false;
+						spaceDialog = true;
+					}
+				: undefined}
+		/>
+	</div>
 
 	<aside
 		class={[
-			'flex min-h-0 flex-col rounded-tl-card border-t border-l border-line bg-bg-1 max-[959px]:rounded-none max-[959px]:border-l-0',
+			'flex min-h-0 flex-col rounded-tl-card border-t border-l border-line bg-bg-1',
 			mainVisible && 'max-[639px]:hidden'
 		]}
 	>
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger
-				class="flex h-12 items-center justify-between border-b border-line px-4 hover:bg-bg-2"
-			>
-				<span class="truncate font-medium">{spaces.current?.name ?? ''}</span>
-				<ChevronDown class="size-4 text-text-3" />
-			</DropdownMenu.Trigger>
-			<DropdownMenu.Content class="w-56" align="start">
-				<DropdownMenu.Item onSelect={() => openRoom(null)}><Plus />开一个房间</DropdownMenu.Item>
-				{#if isAdmin}
-					<DropdownMenu.Item onSelect={invite}><Link />复制邀请链接</DropdownMenu.Item>
-				{/if}
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
+		{#if isAdmin}
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger
+					class="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-line px-4 hover:bg-bg-2"
+				>
+					<span class="truncate font-medium">{spaces.current?.name ?? ''}</span>
+					<ChevronDown class="size-4 shrink-0 text-text-3" />
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content class="w-52" align="start">
+					{#if siteAdmin}
+						<DropdownMenu.Item
+							onSelect={() => {
+								spaceEditing = true;
+								spaceDialog = true;
+							}}
+						>
+							<Pencil />编辑房间
+						</DropdownMenu.Item>
+					{/if}
+					<DropdownMenu.Item onSelect={invite}><Link />复制注册邀请链接</DropdownMenu.Item>
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+		{:else}
+			<h1 class="flex h-12 shrink-0 items-center border-b border-line px-4 font-medium">
+				<span class="truncate">{spaces.current?.name ?? ''}</span>
+			</h1>
+		{/if}
 
 		<div class="flex-1 overflow-y-auto p-2">
 			<ChannelTree
@@ -164,22 +178,37 @@
 				}}
 				onVoice={() => (textId = null)}
 				onInvite={isAdmin ? (ch: Channel) => openRoom(ch) : undefined}
+				onCreate={(kind: Channel['kind']) => {
+					channelEditing = null;
+					channelKind = kind;
+					channelDialog = true;
+				}}
+				onEdit={(ch: Channel) => {
+					channelEditing = ch;
+					channelDialog = true;
+				}}
 			/>
 		</div>
 
-		<footer class="flex h-16 items-center gap-2.5 border-t border-line px-3">
-			<Avatar name={myName} class="size-8 text-[13px]" />
-			<div class="min-w-0 flex-1">
-				<div class="truncate text-[13px] font-medium">{me.display_name}</div>
-				<div class="flex items-center gap-1.5 text-[12px] text-text-3">
-					<NetworkBadge />
-					{#if here && inRoom}
-						<span class="truncate" class:text-warn={voice.phase === 'connecting'}>
-							{voice.phase === 'connecting' ? '连接中…' : here.name}
-						</span>
-					{/if}
-				</div>
-			</div>
+		<footer class="flex h-16 shrink-0 items-center gap-1 border-t border-line px-2">
+			<button
+				class="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1.5 text-left hover:bg-bg-3"
+				aria-label="个人资料"
+				onclick={() => (profileOpen = true)}
+			>
+				<Avatar name={myName} src={me.avatar_url} class="size-8 text-[13px]" />
+				<span class="min-w-0 flex-1">
+					<span class="block truncate text-[13px] font-medium">{myName}</span>
+					<span class="flex items-center gap-1.5 text-[12px] text-text-3">
+						<NetworkBadge />
+						{#if inRoom}
+							<span class="truncate" class:text-warn={voice.phase === 'connecting'}>
+								{voice.phase === 'connecting' ? '连接中…' : (here?.name ?? '语音中')}
+							</span>
+						{/if}
+					</span>
+				</span>
+			</button>
 			<IconButton label="设置" class="size-8 [&_svg]:size-4" onclick={() => (settingsOpen = true)}>
 				<Settings2 />
 			</IconButton>
@@ -241,5 +270,13 @@
 	</main>
 </div>
 
-<RoomDialog bind:open={roomDialog} target={roomTarget} />
+{#if roomTarget}<RoomDialog bind:open={roomDialog} target={roomTarget} />{/if}
+<SpaceDialog bind:open={spaceDialog} space={spaceEditing ? spaces.current : null} />
+<ChannelDialog
+	bind:open={channelDialog}
+	kind={channelKind}
+	channel={channelEditing}
+	admin={siteAdmin}
+/>
+<ProfileDialog bind:open={profileOpen} />
 <SettingsDialog bind:open={settingsOpen} />

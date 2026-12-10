@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import BrandMark from './BrandMark.svelte';
 
 	let {
 		title,
@@ -32,11 +33,7 @@
 		}}
 	>
 		<header class="mb-1 flex items-center gap-3">
-			<span
-				class="grid size-9 place-items-center rounded-icon bg-brand text-base font-medium text-white"
-			>
-				L
-			</span>
+			<BrandMark size={36} />
 			<h1 class="text-base font-medium">{title}</h1>
 		</header>
 		{@render children()}

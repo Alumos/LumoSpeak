@@ -5,8 +5,6 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Row from './Row.svelte';
 	import { api, ApiError } from '#lib/api/client.js';
-	import type { User } from '#lib/api/types.js';
-	import { session } from '#lib/stores/session.svelte.js';
 
 	interface Device {
 		id: string;
@@ -18,7 +16,6 @@
 
 	const fail = (e: unknown, msg: string) => toast.error(e instanceof ApiError ? e.message : msg);
 
-	let name = $state(session.user?.display_name ?? '');
 	let oldPw = $state('');
 	let newPw = $state('');
 	let devices = $state<Device[]>([]);
@@ -28,17 +25,6 @@
 			.then((d) => (devices = d))
 			.catch((e: unknown) => fail(e, '设备列表加载失败'));
 	void loadDevices();
-
-	async function rename(e: SubmitEvent) {
-		e.preventDefault();
-		try {
-			const res = await api<{ user: User }>('PATCH', '/me', { display_name: name });
-			session.user = res.user;
-			toast.success('显示名已更新');
-		} catch (err) {
-			fail(err, '没改成');
-		}
-	}
 
 	async function changePassword(e: SubmitEvent) {
 		e.preventDefault();
@@ -93,17 +79,6 @@
 			minute: '2-digit'
 		});
 </script>
-
-<form class="flex items-center gap-2 border-b border-line py-3" onsubmit={rename}>
-	<Input class="flex-1" maxlength={32} bind:value={name} aria-label="显示名" />
-	<Button
-		type="submit"
-		variant="outline"
-		disabled={!name.trim() || name.trim() === session.user?.display_name}
-	>
-		改显示名
-	</Button>
-</form>
 
 <form class="flex items-center gap-2 border-b border-line py-3" onsubmit={changePassword}>
 	<Input

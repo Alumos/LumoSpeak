@@ -9,13 +9,14 @@ class Spaces {
 	list = $state<Space[]>([]);
 	currentId = $state<string | null>(null);
 	channels = $state<Channel[]>([]);
+	channelsOf = $state<string | null>(null); // channels 属于哪个房间（切换时先变 currentId，后到 channels）
 
 	current = $derived(this.list.find((s) => s.id === this.currentId) ?? null);
 
 	private ws: ReturnType<typeof connectWS> | null = null;
 
 	async start() {
-		this.list = await api<Space[]>('GET', '/spaces');
+		await this.loadList();
 		const last = localStorage.getItem(LAST);
 		const pick = this.list.find((s) => s.id === last) ?? this.list[0];
 		if (pick) await this.select(pick.id);
@@ -30,13 +31,36 @@ class Spaces {
 		this.ws = null;
 		this.list = [];
 		this.channels = [];
+		this.channelsOf = null;
 		this.currentId = null;
+	}
+
+	private async loadList() {
+		this.list = await api<Space[]>('GET', '/spaces');
+	}
+
+	// 房间被删了就退回第一个
+	async refreshList() {
+		await this.loadList();
+		if (!this.list.some((s) => s.id === this.currentId) && this.list[0]) {
+			await this.select(this.list[0].id);
+		}
+	}
+
+	async refreshChannels() {
+		const id = this.currentId;
+		if (!id) return;
+		const list = await api<Channel[]>('GET', `/spaces/${id}/channels`);
+		if (id === this.currentId) {
+			this.channels = list;
+			this.channelsOf = id;
+		}
 	}
 
 	async select(id: string) {
 		this.currentId = id;
 		localStorage.setItem(LAST, id);
-		this.channels = await api<Channel[]>('GET', `/spaces/${id}/channels`);
+		await this.refreshChannels();
 		this.ws?.send({ t: 'sub', d: { space_id: id } });
 	}
 
@@ -47,6 +71,15 @@ class Spaces {
 	private onMessage(m: WsMessage) {
 		if (m.t === 'msg.new' || m.t === 'msg.del' || m.t === 'reaction') {
 			dispatchChat(m as ChatEvent);
+			return;
+		}
+		if (m.t === 'spaces.changed') {
+			void this.refreshList().catch(() => {});
+			return;
+		}
+		if (m.t === 'channels.changed') {
+			if ((m.d as { space_id: string }).space_id === this.currentId)
+				void this.refreshChannels().catch(() => {});
 			return;
 		}
 		if (m.t !== 'voice.state') return;

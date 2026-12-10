@@ -40,6 +40,10 @@ export interface Channel {
 	voice_quality: 'standard' | 'hd';
 	room?: string;
 	participants?: Member[];
+	created_by?: string;
+	creator_name?: string;
+	expires_at?: number; // 毫秒；没有 = 永久
+	can_manage?: boolean;
 }
 
 export interface VoiceState {
@@ -92,6 +96,7 @@ export interface SiteSettings {
 	media_quota_mb: number;
 	image_max_kb: number;
 	icp: string;
+	temp_channel_hours: number;
 	message_retention_days: number;
 	temp_room_idle_minutes: number;
 	session_ttl_days: number;

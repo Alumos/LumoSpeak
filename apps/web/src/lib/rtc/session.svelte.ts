@@ -119,6 +119,7 @@ function peerOf(p: Participant, isLocal: boolean): Peer {
 class VoiceSession {
 	phase = $state<Phase>('idle');
 	channelId = $state<string | null>(null);
+	spaceId = $state<string | null>(null); // 常驻频道所在的房间
 	selfId = $state('');
 	roomName = $state('');
 	canSpeak = $state(true);
@@ -204,21 +205,22 @@ class VoiceSession {
 	}
 
 	/** 进入常驻语音频道。 */
-	join(channelId: string) {
-		return this.connect(channelId, `/channels/${channelId}/rtc-token`);
+	join(channelId: string, spaceId: string | null = null) {
+		return this.connect(channelId, `/channels/${channelId}/rtc-token`, spaceId);
 	}
 
 	/**
 	 * 进入一个房间。key 标识当前所在位置（频道 ID 或 code:<口令>），
 	 * tokenPath 是签发 LiveKit 令牌的接口（成员、凭口令的成员、访客各不相同）。
 	 */
-	async connect(key: string, tokenPath: string) {
+	async connect(key: string, tokenPath: string, spaceId: string | null = null) {
 		if (this.channelId === key && this.phase !== 'idle') return;
 		await this.leave();
 		const seq = ++this.joinSeq;
 		this.error = '';
 		this.phase = 'connecting';
 		this.channelId = key;
+		this.spaceId = spaceId;
 		try {
 			const [tok, mic] = await Promise.all([api<RtcToken>('POST', tokenPath), this.ensureMic()]);
 			if (seq !== this.joinSeq) return;
@@ -279,6 +281,7 @@ class VoiceSession {
 		this.audioBox?.replaceChildren();
 		this.phase = 'idle';
 		this.channelId = null;
+		this.spaceId = null;
 		this.peers = [];
 		this.roomName = '';
 		this.net = emptyNet();
