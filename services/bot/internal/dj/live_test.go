@@ -62,7 +62,8 @@ func TestLive(t *testing.T) {
 	}
 	waitFor := func(what string, ok func() bool) {
 		t.Helper()
-		for i := 0; i < 100; i++ {
+		// 上限 15 s：CI 上 LiveKit 推送参与者变化偶尔会慢几秒
+		for i := 0; i < 300; i++ {
 			if ok() {
 				return
 			}
