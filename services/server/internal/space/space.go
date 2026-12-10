@@ -128,6 +128,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/spaces", auth.Require(http.HandlerFunc(s.listSpaces)))
 	mux.Handle("GET /api/spaces/{id}/channels", auth.Require(http.HandlerFunc(s.listChannels)))
 	mux.Handle("POST /api/channels/{id}/rtc-token", auth.Require(http.HandlerFunc(s.rtcToken)))
+	mux.Handle("POST /api/rtc/echo-token", auth.Require(http.HandlerFunc(s.echoToken)))
 	mux.Handle("PUT /api/me/avatar", s.Auth.CSRF(auth.Require(http.HandlerFunc(s.putAvatar))))
 	mux.Handle("DELETE /api/me/avatar", s.Auth.CSRF(auth.Require(http.HandlerFunc(s.deleteAvatar))))
 	s.manageRoutes(mux)

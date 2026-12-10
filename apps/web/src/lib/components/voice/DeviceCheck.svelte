@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { Play, Square } from '@lucide/svelte';
+	import { Activity, Play, Square } from '@lucide/svelte';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { Slider } from '#lib/components/ui/slider/index.js';
@@ -9,6 +9,25 @@
 	import { flag, level } from '#lib/audio/level.js';
 	import { prefs, savePrefs, type SpeakMode } from '#lib/audio/prefs.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
+	import { echoTest, type EchoResult } from '#lib/rtc/echo.js';
+	import { session } from '#lib/stores/session.svelte.js';
+
+	let echo = $state<EchoResult | null>(null);
+	let echoProgress = $state(-1); // -1 = 没在测
+	let echoError = $state('');
+
+	async function measure() {
+		echo = null;
+		echoError = '';
+		echoProgress = 0;
+		try {
+			echo = await echoTest((d, n) => (echoProgress = d / n));
+		} catch {
+			echoError = '没测成，语音连接不通';
+		} finally {
+			echoProgress = -1;
+		}
+	}
 
 	let inputs = $state<MediaDeviceInfo[]>([]);
 	let outputs = $state<MediaDeviceInfo[]>([]);
@@ -204,5 +223,33 @@
 				<Square class="size-3.5" /> 正在回放
 			{/if}
 		</button>
+
+		{#if session.user}
+			<div class="flex items-center justify-between gap-3 text-[13px]">
+				<button
+					class="relative flex h-9 items-center gap-2 overflow-hidden rounded-md border border-line px-3 text-text-2 hover:bg-bg-3 hover:text-text-1 disabled:pointer-events-none"
+					disabled={echoProgress >= 0}
+					onclick={measure}
+				>
+					<span
+						class="absolute inset-y-0 left-0 bg-brand/15 transition-[width]"
+						style:width="{Math.max(0, echoProgress) * 100}%"
+					></span>
+					<Activity class="relative size-4" />
+					<span class="relative">{echoProgress >= 0 ? '测量中…' : '测语音延迟'}</span>
+				</button>
+				{#if echo}
+					<span class="tabular-nums">
+						{echo.median} ms
+						<span class="text-text-3">
+							{echo.min}–{echo.max}{#if echo.lost}
+								· 丢 {echo.lost}{/if}
+						</span>
+					</span>
+				{:else if echoError}
+					<span class="text-text-3">{echoError}</span>
+				{/if}
+			</div>
+		{/if}
 	{/if}
 </div>

@@ -144,7 +144,17 @@ func TestM7Voice(t *testing.T) {
 	if code := owner.do("POST", "/api/admin/move", map[string]string{"identity": "u:" + pearID, "channel_id": voice[1]}, nil); code != 409 {
 		t.Fatalf("move offline page %d", code)
 	}
-	_ = pear
+
+	// 回声测试：发 / 收两个令牌；回声房间不进在线列表
+	var echo struct{ Send, Recv string }
+	if code := pear.do("POST", "/api/rtc/echo-token", nil, &echo); code != 200 || echo.Send == "" || echo.Recv == "" {
+		t.Fatalf("echo token %d", code)
+	}
+	webhook(t, ts, keys, `{"event":"participant_joined","room":{"name":"echo_`+pearID+`"},"participant":{"identity":"echo:send","name":"echo"}}`)
+	owner.do("GET", "/api/admin/online", nil, &online)
+	if len(online) != 3 {
+		t.Fatalf("echo room counted: %d", len(online))
+	}
 
 	// 踢出访客：旧 Cookie 不能再拿令牌
 	if code := owner.do("POST", "/api/admin/kick", map[string]string{"identity": "guest:" + gs.ID}, nil); code != 204 {

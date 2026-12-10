@@ -11,7 +11,8 @@
 		['抖动', n.jitter === null ? '—' : `${n.jitter} ms`],
 		['上行', `${n.sendKbps} kbps`],
 		['下行', `${n.recvKbps} kbps`],
-		['传输', n.transport || '—']
+		['传输', n.transport || '—'],
+		['进房', voice.joinMs === null ? '—' : `${voice.joinMs} ms`]
 	]);
 </script>
 

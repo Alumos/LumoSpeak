@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -83,6 +84,9 @@ func (p *Presence) Find(identity string) (room string, ok bool) {
 	return "", false
 }
 
+// EchoPrefix 是回声测试房间的前缀，不计入在线状态。
+const EchoPrefix = "echo_"
+
 func (p *Presence) set(room string, members map[string]Member) {
 	p.mu.Lock()
 	now := time.Now().UnixMilli()
@@ -106,6 +110,9 @@ func (p *Presence) apply(ev *lk.WebhookEvent) (room string, changed bool) {
 		return "", false
 	}
 	room = ev.Room.Name
+	if strings.HasPrefix(room, EchoPrefix) {
+		return room, false
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch ev.Event {
@@ -196,6 +203,9 @@ func (p *Presence) rebuildOnce(ctx context.Context) error {
 		return err
 	}
 	for _, r := range rooms {
+		if strings.HasPrefix(r.Name, EchoPrefix) {
+			continue
+		}
 		ps, err := p.Rooms.ListParticipants(ctx, r.Name)
 		if err != nil {
 			return err

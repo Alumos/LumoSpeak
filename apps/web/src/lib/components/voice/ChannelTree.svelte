@@ -149,6 +149,7 @@
 								<button
 									class={row}
 									data-here={here || undefined}
+									onpointerenter={() => ch.kind === 'voice' && !here && voice.prefetch(ch.id)}
 									onclick={() => {
 										onVoice?.(ch);
 										if (!here) void voice.join(ch.id, spaces.currentId);

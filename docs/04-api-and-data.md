@@ -107,6 +107,7 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | POST | `/spaces/{id}/channels` | `{kind, name, hours?, user_limit?, voice_quality?}`。管理员：`hours` 0 = 永久，最长一年。普通用户：忽略这些参数，建的是临时频道（`temp_channel_hours` 后删除），每人同时最多 3 个，超出 409 |
 | PATCH/DELETE | `/channels/{id}` | 管理员可改所有字段、删除任意频道；创建者只能给自己的临时频道改名或删除。删除语音频道时同时删除 LiveKit 房间（里面的人被断开），消息和访客口令级联删除 |
 | POST | `/channels/{id}/rtc-token` | → `{token, room, identity, voice_quality}`。房间名 `ch_<channel_id>`，身份 `u:<user_id>`，令牌 10 分钟有效，可发布 microphone / screen_share / screen_share_audio；频道满员时 409 `channel_full` |
+| POST | `/rtc/echo-token` | 回声测试 → `{send, recv}`：房间 `echo_<user_id>`，身份 `echo:send`（只能发 microphone）和 `echo:recv`（只能收、隐身），2 分钟有效。`echo_` 房间不计入在线状态 |
 | GET | `/channels/{id}/messages?before=<id>&limit=50` | 文字频道历史消息，按时间正序返回，每条带 `reactions: {emoji: [identity…]}`；`limit` ≤ 100 |
 | POST | `/channels/{id}/messages` | `{body, reply_to?, images?: [id]}` 发送消息：去掉首尾空白后 0–2000 字（没有图片时至少 1 字）；最多 4 张图，必须是自己上传、尚未发出的；每人 10 秒最多 20 条（发消息和点表情合计）。每条消息带 `images: [{id, url, w, h}]` |
 | POST | `/channels/{id}/images`、`/rooms/{room}/images`、`/guest/images` | 请求体就是图片本身（浏览器已压缩成 WebP 或 JPEG，长边 ≤ 1600）：服务端读文件头校验格式和尺寸，超过 `image_max_kb` 返回 413；每人每分钟 10 张。返回 `{id, url, w, h}`，一小时内没发出去的自动删除 |

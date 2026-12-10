@@ -51,7 +51,7 @@ export default defineConfig(
 	},
 	{
 		// AudioWorklet 运行在独立的全局作用域，没有可用的类型声明。
-		files: ['src/lib/audio/*-worklet.js'],
+		files: ['src/lib/audio/*-worklet.js', 'src/lib/rtc/*-worklet.js'],
 		languageOptions: { parserOptions: { project: false, projectService: false, program: null } },
 		rules: { ...ts.configs.disableTypeChecked.rules, '@typescript-eslint/ban-ts-comment': 'off' }
 	}

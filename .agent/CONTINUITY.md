@@ -91,6 +91,8 @@
 - 2026-12-10T15:20+08:00 [TOOL] M7c：后端（5834713）admin/users.go（用户列表/详情/改名/角色/停用/重设密码/头像/注销设备、全站口令、操作记录）、迁移 00009 admin_log、oplog 包、Presence.Find；前端 /admin 六页（routes/admin/*）、lib/admin/format.ts、UserDialog，SettingsDialog 去掉管理页，routeFor 拦成员进 /admin。ego-lite 验证守卫、概览、用户详情、改名入记录、房间页。下一步 M7d。
 - 2026-12-10T15:50+08:00 [TOOL] M7d：admin/voice.go（/api/rtc/stats 内存统计、/api/admin/online、kick、move 走 WS move + 5 秒兜底移出、DELETE 用户并把房间转给执行者）；Presence 记 since、All、Drop；lk.ErrNotFound（404 时直接从在线列表去掉幽灵）；前端每 10 秒上报统计、收到 move 自动切频道、ChannelTree 拖动、RoomRail 拖动悬停切房间、概览在线表、UserDialog 删除。TestM7Voice 覆盖。
 - 2026-12-10T15:50+08:00 [DISCOVERIES] ego-lite 里本地 WebRTC 媒体连不通（LiveKit 日志 removing participant without connection，手动进房也卡“连接中”），信令和移动通知正常；真实入会到 VPS 验证。
+- 2026-12-10T16:20+08:00 [TOOL] M7e：POST /api/rtc/echo-token（echo_<uid> 房间，presence 跳过 EchoPrefix）；lib/rtc/echo.ts + onset-worklet.js（DeviceCheck“测语音延迟”）；session：leave 先复位后断开、connect 不等旧房间、prefetch 令牌 60 秒、发布与播放并行、joinMs 显示在 NetworkBadge；旧房间事件用 mine() 守卫。ego-lite 验证悬停预取复用、回声测试失败路径。
+- 2026-12-10T16:20+08:00 [DECISIONS] 回声测试用浏览器双身份回环代替机器人回放（同一路径、无需 bot 和麦克风）；低延迟模式不做：Chrome jitterBufferTarget 只能抬高下限；Opus 10 ms 待 VPS 数据。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。

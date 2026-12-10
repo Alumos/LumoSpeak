@@ -190,6 +190,27 @@ class VoiceSession {
 		return () => set.delete(fn);
 	}
 	private joinSeq = 0;
+	joinMs = $state<number | null>(null); // 上一次从点击到连上用了多久
+	private tokens = new Map<string, { at: number; p: Promise<RtcToken> }>();
+
+	/** 鼠标移到语音频道上时先把令牌取好，点下去少等一次请求。 */
+	prefetch(channelId: string) {
+		const path = `/channels/${channelId}/rtc-token`;
+		if (this.channelId === channelId) return;
+		const hit = this.tokens.get(path);
+		if (hit && performance.now() - hit.at < 60_000) return;
+		const p = api<RtcToken>('POST', path);
+		p.catch(() => this.tokens.delete(path));
+		this.tokens.set(path, { at: performance.now(), p });
+	}
+
+	private token(path: string): Promise<RtcToken> {
+		const hit = this.tokens.get(path);
+		this.tokens.delete(path);
+		if (hit && performance.now() - hit.at < 60_000)
+			return hit.p.catch(() => api<RtcToken>('POST', path));
+		return api<RtcToken>('POST', path);
+	}
 
 	/** 确保麦克风音频图存在（试音页和进房共用）。 */
 	async ensureMic(): Promise<MicGraph> {
@@ -215,7 +236,8 @@ class VoiceSession {
 	 */
 	async connect(key: string, tokenPath: string, spaceId: string | null = null) {
 		if (this.channelId === key && this.phase !== 'idle') return;
-		await this.leave();
+		const t0 = performance.now();
+		void this.leave(); // 旧房间在后台断开，不等它
 		const seq = ++this.joinSeq;
 		this.error = '';
 		this.phase = 'connecting';
@@ -224,7 +246,7 @@ class VoiceSession {
 		this.reportStats = !tokenPath.startsWith('/guest');
 		this.polls = 0;
 		try {
-			const [tok, mic] = await Promise.all([api<RtcToken>('POST', tokenPath), this.ensureMic()]);
+			const [tok, mic] = await Promise.all([this.token(tokenPath), this.ensureMic()]);
 			if (seq !== this.joinSeq) return;
 			this.selfId = tok.identity;
 			this.roomName = tok.room;
@@ -241,20 +263,28 @@ class VoiceSession {
 			await room.connect(`${proto}://${location.host}`, tok.token, { autoSubscribe: true });
 			if (seq !== this.joinSeq) return;
 			this.canSpeak = room.localParticipant.permissions?.canPublish !== false;
-			if (this.canSpeak) {
-				this.pub = await room.localParticipant.publishTrack(mic.track, {
-					source: Track.Source.Microphone,
-					dtx: true,
-					red: true,
-					audioPreset: { maxBitrate: tok.voice_quality === 'hd' ? 48_000 : 32_000 }
-				});
-				if (this.micMuted || this.deafened) await this.pub.mute();
-				this.taps.forEach((t) => t.add('local', mic.track, false));
-			}
 			mic.set({ muted: this.micMuted || this.deafened || !this.canSpeak });
-			if (prefs.speakerId)
-				await room.switchActiveDevice('audiooutput', prefs.speakerId).catch(() => {});
-			await room.startAudio();
+			// 发布麦克风、切扬声器、开始播放互不依赖，一起做
+			await Promise.all([
+				this.canSpeak &&
+					room.localParticipant
+						.publishTrack(mic.track, {
+							source: Track.Source.Microphone,
+							dtx: true,
+							red: true,
+							audioPreset: { maxBitrate: tok.voice_quality === 'hd' ? 48_000 : 32_000 }
+						})
+						.then(async (pub) => {
+							if (seq !== this.joinSeq) return;
+							this.pub = pub;
+							if (this.micMuted || this.deafened) await pub.mute();
+							this.taps.forEach((t) => t.add('local', mic.track, false));
+						}),
+				prefs.speakerId && room.switchActiveDevice('audiooutput', prefs.speakerId).catch(() => {}),
+				room.startAudio()
+			]);
+			if (seq !== this.joinSeq) return;
+			this.joinMs = Math.round(performance.now() - t0);
 			this.phase = 'connected';
 			this.refresh();
 			this.statsTimer = setInterval(() => void this.pollStats(), 2000);
@@ -265,6 +295,7 @@ class VoiceSession {
 		}
 	}
 
+	/** 立即复位状态，最后才等旧房间断开，所以切频道时可以不等它。 */
 	async leave() {
 		clearInterval(this.statsTimer);
 		clearInterval(this.duckTimer);
@@ -279,7 +310,6 @@ class VoiceSession {
 		this.sharing = false;
 		this.screenViews.clear();
 		this.panners.clear();
-		if (room) await room.disconnect();
 		this.audioBox?.replaceChildren();
 		this.phase = 'idle';
 		this.channelId = null;
@@ -288,6 +318,7 @@ class VoiceSession {
 		this.roomName = '';
 		this.net = emptyNet();
 		this.lastBytes = null;
+		if (room) await room.disconnect();
 	}
 
 	async toggleMic() {
@@ -418,6 +449,7 @@ class VoiceSession {
 
 	private wire(room: Room) {
 		const refresh = () => this.refresh();
+		const mine = () => this.room === room; // 切频道时旧房间在后台断开，它的事件不能改新连接的状态
 		room
 			.on(RoomEvent.ParticipantConnected, refresh)
 			.on(RoomEvent.ParticipantDisconnected, refresh)
@@ -428,6 +460,7 @@ class VoiceSession {
 			.on(RoomEvent.LocalTrackPublished, refresh)
 			.on(RoomEvent.LocalTrackUnpublished, () => {
 				// 用户在浏览器自带的"停止共享"上点了停止
+				if (!mine()) return;
 				this.sharing = room.localParticipant.isScreenShareEnabled;
 				refresh();
 			})
@@ -465,8 +498,8 @@ class VoiceSession {
 				}
 				refresh();
 			})
-			.on(RoomEvent.Reconnecting, () => (this.phase = 'reconnecting'))
-			.on(RoomEvent.Reconnected, () => (this.phase = 'connected'))
+			.on(RoomEvent.Reconnecting, () => mine() && (this.phase = 'reconnecting'))
+			.on(RoomEvent.Reconnected, () => mine() && (this.phase = 'connected'))
 			.on(RoomEvent.ParticipantMetadataChanged, refresh)
 			.on(RoomEvent.ParticipantAttributesChanged, refresh)
 			.on(
@@ -493,6 +526,7 @@ class VoiceSession {
 				else if (reason === DisconnectReason.ROOM_DELETED) this.error = '房间已经关闭';
 			})
 			.on(RoomEvent.ConnectionStateChanged, (s: ConnectionState) => {
+				if (!mine()) return;
 				if (s === ConnectionState.Reconnecting || s === ConnectionState.SignalReconnecting)
 					this.phase = 'reconnecting';
 			});
