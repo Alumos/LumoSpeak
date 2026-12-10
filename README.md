@@ -104,12 +104,12 @@ If you already have Go 1.27 and Node.js 24+ installed, `scripts/hostenv.sh make 
 | Milestone | Scope | Status |
 | --- | --- | --- |
 | M0 · Skeleton | Single-port server, setup flow, compose, CI/CD | ✅ Done |
-| M1 · Talk | Communities, voice channels, device check, speaking indicators | 🚧 In progress |
-| M2 · Guests | Room codes, guest links, rate limiting | 🚧 In progress |
-| M3 · Polish | Text chat, per-user volume, network stats, settings, retention | Planned |
-| M4 · Fun | Soundboard, music bot with ducking | Planned |
-| M5 · More | Screen sharing, 30-second replay, spatial audio | Planned |
-| M6 · Desktop | Tauri shell with global push-to-talk | Planned |
+| M1 · Talk | Communities, voice channels, device check, speaking indicators | ✅ Code done (live call check on VPS pending) |
+| M2 · Guests | Room codes, guest links, rate limiting | ✅ Code done (live call check on VPS pending) |
+| M3 · Polish | Text chat, per-user volume, network stats, settings, retention | ✅ Code done (live call check on VPS pending) |
+| M4 · Fun | Soundboard, music bot with ducking | ✅ Code done (live call check on VPS pending) |
+| M5 · More | Chat images, screen sharing, 30-second replay, spatial audio | ✅ Code done (live call check on VPS pending) |
+| ~~M6 · Desktop~~ | ~~Tauri shell with global push-to-talk~~ | Dropped: browser only |
 
 ## Contributing
 

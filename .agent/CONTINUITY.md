@@ -54,6 +54,7 @@
 
 ## [DISCOVERIES]
 - 2026-12-09T12:07Z [ASSUMPTION] 浏览器失焦无法捕获全局热键 → 网页版默认语音激活，按键说话需 M6 Tauri 桌面壳。
+- 2026-12-10T10:00+08:00 [USER] M6 桌面版不做，只用浏览器（取代上一条里“按键说话需 M6”的计划）。路线图开发到此结束，剩余工作是 VPS 实测。
 - 2026-12-09T12:40Z [ASSUMPTION] WebRTC ICE 候选会暴露 rtc 公网 IP，CDN 无法隐藏源站 IP。
 - 2026-12-09T12:40Z [ASSUMPTION] compose/livekit.yaml 片段（含 --key-file、tcp_port 迁移写法）为草案，键名需在 M0 实施时对照上游官方文档核实（UNCONFIRMED）。
 
