@@ -14,7 +14,7 @@ import {
 } from 'livekit-client';
 import { api, ApiError } from '#lib/api/client.js';
 import { MicGraph } from '#lib/audio/mic.js';
-import { prefs } from '#lib/audio/prefs.svelte.js';
+import { denoise, prefs } from '#lib/audio/prefs.svelte.js';
 import { setVolume, volumeOf } from '#lib/audio/volumes.svelte.js';
 import { Ducker, SpeechMeter } from '#lib/audio/duck.js';
 
@@ -217,7 +217,7 @@ class VoiceSession {
 		if (!this.mic) {
 			this.mic = await MicGraph.create({
 				deviceId: prefs.micId || undefined,
-				noiseSuppression: prefs.noiseSuppression,
+				denoise: denoise(),
 				mode: prefs.mode,
 				threshold: prefs.threshold
 			});

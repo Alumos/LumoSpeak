@@ -1,13 +1,16 @@
 // 个人语音偏好，只存在浏览器 localStorage（docs/01 §6），不上传。
 
 export type SpeakMode = 'vad' | 'open' | 'ptt';
+export type DenoiseEngine = 'rnnoise' | 'browser';
+export type Denoise = DenoiseEngine | 'off';
 
 export interface VoicePrefs {
 	micId: string;
 	speakerId: string;
 	mode: SpeakMode;
 	threshold: number; // 0..1
-	noiseSuppression: boolean;
+	noiseSuppression: boolean; // 降噪总开关（控制栏按钮）
+	denoiseEngine: DenoiseEngine; // RNNoise（压键盘、鼠标声）或浏览器自带
 	pttKey: string; // KeyboardEvent.code
 	muteKey: string; // 组合键，见 hotkeys.ts；空字符串为未设置
 	deafenKey: string;
@@ -24,6 +27,7 @@ const defaults: VoicePrefs = {
 	mode: 'vad',
 	threshold: 0.35,
 	noiseSuppression: true,
+	denoiseEngine: 'rnnoise',
 	pttKey: 'Space',
 	muteKey: 'Ctrl+Shift+KeyM',
 	deafenKey: 'Ctrl+Shift+KeyD',
@@ -43,6 +47,10 @@ function load(): VoicePrefs {
 }
 
 export const prefs = $state<VoicePrefs>(load());
+
+export function denoise(): Denoise {
+	return prefs.noiseSuppression ? prefs.denoiseEngine : 'off';
+}
 
 export function savePrefs() {
 	localStorage.setItem(KEY, JSON.stringify(prefs));

@@ -94,6 +94,11 @@
 - 2026-12-10T16:20+08:00 [TOOL] M7e：POST /api/rtc/echo-token（echo_<uid> 房间，presence 跳过 EchoPrefix）；lib/rtc/echo.ts + onset-worklet.js（DeviceCheck“测语音延迟”）；session：leave 先复位后断开、connect 不等旧房间、prefetch 令牌 60 秒、发布与播放并行、joinMs 显示在 NetworkBadge；旧房间事件用 mine() 守卫。ego-lite 验证悬停预取复用、回声测试失败路径。
 - 2026-12-10T16:20+08:00 [DECISIONS] 回声测试用浏览器双身份回环代替机器人回放（同一路径、无需 bot 和麦克风）；低延迟模式不做：Chrome jitterBufferTarget 只能抬高下限；Opus 10 ms 待 VPS 数据。
 - 2026-12-10T16:45+08:00 [TOOL] v0.2.0 发布：5fbf8a8 Prepare v0.2.0（README、compose.1panel 三处镜像），标签 v0.2.0，release 工作流成功，GHCR 两个镜像均有 v0.2.0，GitHub Release 附 compose.1panel.yaml。待用户在 VPS 升级并用回声测试、进房用时量数据。
+- 2026-12-10T20:45+08:00 [USER] 要求加降噪压键盘声，选定 RNNoise（浏览器端，VPS 零开销）。
+- 2026-12-10T20:45+08:00 [CODE] RNNoise 接入：gate-worklet.js 直接 WebAssembly.instantiate @jitsi/rnnoise-wasm@0.2.1 的 rnnoise.wasm（压缩导出名 c=memory d=ctors f=create g=malloc j=process_frame，导入 a.a=resize_heap a.b=memcpy_big，升级包必须重核）；prefs 新增 denoiseEngine（rnnoise 默认 | browser），noiseSuppression 仍是总开关；DeviceCheck 新增“降噪 关闭/基础/增强”。门限：增强档下需 vad≥0.8，或 vad≥0.15 且电平过阈值连续 5 帧。
+- 2026-12-10T20:45+08:00 [DECISIONS] 不用 shiguredo 2025（4.8 MB，RNNoise 0.2 模型，有键盘声回退 issue）与 sapphi-red（丢弃 VAD）；DeepFilterNet3 延迟约 40 ms 暂不做。
+- 2026-12-10T20:45+08:00 [DISCOVERIES] node 仿真（say 合成语音 + 合成键盘声）：额外延迟 928 样本 = 19.3 ms；人声能量 0.0 dB；RNNoise 只把键盘声压约 6 dB，主要收益在门限：只有键盘声时误开门 99.6% → 0%；静音后擦音起音开门 29–48 ms（单用 vad≥0.5 时是 69–77 ms）；白噪声只衰减 2–12 dB（有增益下限）。
+- 2026-12-10T20:45+08:00 [TOOL] web lint/check/40 个测试全绿，build 输出 rnnoise.wasm 112 KB。浏览器面板启动 dev server 被 macOS 权限拦截（Operation not permitted）→ 未在浏览器里实测 worklet 加载 wasm 与设置页界面；未提交。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。

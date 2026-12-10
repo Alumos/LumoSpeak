@@ -7,7 +7,13 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { listDevices } from '#lib/audio/mic.js';
 	import { flag, level } from '#lib/audio/level.js';
-	import { prefs, savePrefs, type SpeakMode } from '#lib/audio/prefs.svelte.js';
+	import {
+		denoise,
+		prefs,
+		savePrefs,
+		type Denoise,
+		type SpeakMode
+	} from '#lib/audio/prefs.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
 	import { echoTest, type EchoResult } from '#lib/rtc/echo.js';
 	import { session } from '#lib/stores/session.svelte.js';
@@ -41,6 +47,11 @@
 		{ value: 'ptt', label: '按键' },
 		{ value: 'open', label: '常开' }
 	];
+	const denoises: { value: Denoise; label: string }[] = [
+		{ value: 'off', label: '关闭' },
+		{ value: 'browser', label: '基础' },
+		{ value: 'rnnoise', label: '增强' }
+	];
 	const keyName = $derived(
 		prefs.pttKey === 'Space' ? '空格' : prefs.pttKey.replace(/^Key|^Digit/, '')
 	);
@@ -65,13 +76,21 @@
 	async function setMic(id: string) {
 		prefs.micId = id;
 		savePrefs();
-		await voice.mic?.useDevice(id, prefs.noiseSuppression);
+		await voice.mic?.useDevice(id, denoise());
 	}
 
 	async function setSpeaker(id: string) {
 		prefs.speakerId = id;
 		savePrefs();
 		await voice.setSpeaker(id);
+	}
+
+	async function setDenoise(d: string) {
+		if (!d) return;
+		prefs.noiseSuppression = d !== 'off';
+		if (d !== 'off') prefs.denoiseEngine = d as Exclude<Denoise, 'off'>;
+		savePrefs();
+		await voice.mic?.useDevice(prefs.micId || undefined, denoise());
 	}
 
 	function setMode(m: string) {
@@ -157,6 +176,21 @@
 				</Select.Root>
 			</div>
 		{/if}
+
+		<div class="flex items-center justify-between">
+			<Label>降噪</Label>
+			<ToggleGroup.Root
+				type="single"
+				variant="outline"
+				size="sm"
+				value={denoise()}
+				onValueChange={setDenoise}
+			>
+				{#each denoises as d (d.value)}
+					<ToggleGroup.Item value={d.value} class="px-3">{d.label}</ToggleGroup.Item>
+				{/each}
+			</ToggleGroup.Root>
+		</div>
 
 		<div class="grid gap-3">
 			<div class="flex items-center justify-between">

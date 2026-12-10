@@ -1,11 +1,12 @@
-// 麦克风音频图：getUserMedia → lumo-gate（AudioWorklet）→ MediaStreamDestination。
+// 麦克风音频图：getUserMedia → lumo-gate（AudioWorklet，可选 RNNoise）→ MediaStreamDestination。
 // 发布到 LiveKit 的是 destination 的音轨；电平用普通字段保存，供 rAF 直接读取。
 import gateUrl from './gate-worklet.js?url';
-import type { SpeakMode } from './prefs.svelte.js';
+import rnnoiseUrl from '@jitsi/rnnoise-wasm/dist/rnnoise.wasm?url';
+import type { Denoise, SpeakMode } from './prefs.svelte.js';
 
 export interface MicOptions {
 	deviceId?: string;
-	noiseSuppression: boolean;
+	denoise: Denoise;
 	mode: SpeakMode;
 	threshold: number;
 }
@@ -17,13 +18,17 @@ export class MicGraph {
 
 	private raw?: MediaStream;
 	private source?: MediaStreamAudioSourceNode;
+	private wasmSent = false;
 
 	private constructor(
 		readonly ctx: AudioContext,
 		private readonly node: AudioWorkletNode,
 		private readonly dest: MediaStreamAudioDestinationNode
 	) {
-		node.port.onmessage = (e: MessageEvent<{ level?: number; open?: boolean }>) => {
+		node.port.onmessage = (
+			e: MessageEvent<{ level?: number; open?: boolean; rnnoiseFailed?: boolean }>
+		) => {
+			if (e.data.rnnoiseFailed) console.warn('RNNoise 加载失败，已改为不降噪');
 			if (e.data.level !== undefined) this.level = e.data.level;
 			if (e.data.open !== undefined) {
 				this.open = e.data.open;
@@ -44,7 +49,7 @@ export class MicGraph {
 		node.connect(dest);
 		const g = new MicGraph(ctx, node, dest);
 		g.set({ mode: opts.mode, threshold: opts.threshold });
-		await g.useDevice(opts.deviceId, opts.noiseSuppression);
+		await g.useDevice(opts.deviceId, opts.denoise);
 		return g;
 	}
 
@@ -62,13 +67,24 @@ export class MicGraph {
 		this.node.port.postMessage(params);
 	}
 
-	/** 切换输入设备或降噪设置：重新采集并接入音频图，已发布的音轨不变。 */
-	async useDevice(deviceId: string | undefined, noiseSuppression: boolean) {
+	/**
+	 * 切换输入设备或降噪设置：重新采集并接入音频图，已发布的音轨不变。
+	 * 用 RNNoise 时关掉浏览器自带降噪，避免处理两遍。
+	 */
+	async useDevice(deviceId: string | undefined, denoise: Denoise) {
+		if (denoise === 'rnnoise' && !this.wasmSent) {
+			this.wasmSent = true;
+			loadWasm().then(
+				(wasm) => this.node.port.postMessage({ wasm }),
+				() => (this.wasmSent = false)
+			);
+		}
+		this.node.port.postMessage({ rnnoise: denoise === 'rnnoise' });
 		const stream = await navigator.mediaDevices.getUserMedia({
 			audio: {
 				deviceId: deviceId ? { exact: deviceId } : undefined,
 				echoCancellation: true,
-				noiseSuppression,
+				noiseSuppression: denoise === 'browser',
 				autoGainControl: true,
 				channelCount: 1
 			}
@@ -87,6 +103,20 @@ export class MicGraph {
 		this.track?.stop();
 		await this.ctx.close();
 	}
+}
+
+let wasm: Promise<ArrayBuffer> | undefined;
+function loadWasm(): Promise<ArrayBuffer> {
+	wasm ??= fetch(rnnoiseUrl)
+		.then((r) => {
+			if (!r.ok) throw new Error(`rnnoise.wasm ${r.status}`);
+			return r.arrayBuffer();
+		})
+		.catch((e: unknown) => {
+			wasm = undefined;
+			throw e;
+		});
+	return wasm;
 }
 
 export async function listDevices(): Promise<{

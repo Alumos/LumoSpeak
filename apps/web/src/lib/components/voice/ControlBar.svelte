@@ -16,7 +16,7 @@
 	import ReplayButton from './ReplayButton.svelte';
 	import MusicButton from '#lib/components/music/MusicButton.svelte';
 	import PlayBar from '#lib/components/music/PlayBar.svelte';
-	import { prefs, savePrefs } from '#lib/audio/prefs.svelte.js';
+	import { denoise, prefs, savePrefs } from '#lib/audio/prefs.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
 
 	let { extra, canManage = false }: { extra?: Snippet; canManage?: boolean } = $props();
@@ -25,7 +25,7 @@
 	async function toggleNoise() {
 		prefs.noiseSuppression = !prefs.noiseSuppression;
 		savePrefs();
-		await voice.mic?.useDevice(prefs.micId || undefined, prefs.noiseSuppression);
+		await voice.mic?.useDevice(prefs.micId || undefined, denoise());
 	}
 </script>
 
