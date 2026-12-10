@@ -9,6 +9,7 @@
 		MonitorUp,
 		PhoneOff
 	} from '@lucide/svelte';
+	import { toast } from 'svelte-sonner';
 	import IconButton from '#lib/components/shell/IconButton.svelte';
 	import ReactButton from './ReactButton.svelte';
 	import SoundBoard from './SoundBoard.svelte';
@@ -57,7 +58,14 @@
 		<ReactButton />
 		<SoundBoard {canManage} />
 		<MusicButton />
-		<IconButton label="屏幕共享" class="max-[639px]:hidden" disabled><MonitorUp /></IconButton>
+		<IconButton
+			label={voice.sharing ? '停止共享' : '共享屏幕'}
+			class={['max-[639px]:hidden', voice.sharing && 'text-speak hover:text-speak']}
+			disabled={!inRoom || !voice.canShare}
+			onclick={() => void voice.toggleShare().catch(() => toast.error('无法共享屏幕'))}
+		>
+			<MonitorUp />
+		</IconButton>
 		<ReplayButton />
 		{@render extra?.()}
 	</div>

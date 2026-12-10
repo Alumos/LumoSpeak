@@ -50,6 +50,7 @@
 - 2026-12-09T14:12Z [TOOL] M1 落地：后端 internal/lk（手写 JWT/webhook 校验/Twirp RoomService）、presence（webhook→内存在线表、启动重建、/ws Hub）、space（默认社区、spaces/channels/rtc-token、Resolver、WS 鉴权）、auth/register.go（注册、邀请码 CRUD、Hooks）；前端 lib/audio（gate worklet、MicGraph、prefs、rAF 电平 attachment）、lib/rtc/session.svelte.ts（唯一引用 livekit-client 2.26.2）、api/ws.ts、stores/spaces、voice/{Avatar,ChannelTree,DeviceCheck,Stage}、/register；deploy livekit webhook 启用，新增 livekit.dev.yaml。
 - 2026-12-09T14:12Z [TOOL] 验证：make check 全绿（含新增 TestM1Flow 端到端集成测试：setup→默认社区→邀请→注册→一次性邀请不可复用→成员不能建邀请→rtc-token 声明校验→伪造 webhook 404→webhook 推送 voice.state→频道快照）；本机 LiveKit 1.13.11（.cache/bin，127.0.0.1+lo0）下 lumo 启动 ListRooms 200、补建默认社区；ego-lite 中注册 tester_a 成功，试音页合成音频驱动电平/门限正常。
 - 2026-12-09T14:45Z [TOOL] M2 落地：迁移 00003（join_codes、guests）、queries/guests.sql；internal/guest（口令查询、建房、频道口令、作废、踢人、访客 join/session/rtc-token/leave/upgrade、Janitor）；auth 导出 CreateAccount/StartSession/RandomCode/NormalizeCode/HashToken/AllowRegister；ratelimit.Backoff；lk.DeleteRoom/UpdateParticipant；前端 /r/[code]、ControlBar、RoomDialog、UpgradeDialog、登录页“加入房间”卡片、Stage 访客标记与踢人。TestM2Guests + TestBackoff 通过，make check 全绿。
+- 2026-12-10T09:10+08:00 [USER] 屏幕共享原本不在用户计划内，做完后用户选择保留并提交。路线图上的其余功能（如 M5d 空间音频）开工前先问用户。
 
 ## [DISCOVERIES]
 - 2026-12-09T12:07Z [ASSUMPTION] 浏览器失焦无法捕获全局热键 → 网页版默认语音激活，按键说话需 M6 Tauri 桌面壳。

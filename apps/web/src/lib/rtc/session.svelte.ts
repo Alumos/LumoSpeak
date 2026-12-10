@@ -4,7 +4,9 @@ import {
 	DisconnectReason,
 	Room,
 	RoomEvent,
+	ScreenSharePresets,
 	Track,
+	VideoQuality,
 	type LocalTrackPublication,
 	type Participant,
 	type RemoteTrack
@@ -51,7 +53,16 @@ export interface Peer {
 	micMuted: boolean;
 	kind: string;
 	replay: boolean; // 开着 30 秒回放缓存（向所有人显示）
+	screen?: ScreenView; // 正在共享屏幕
 }
+
+/** 屏幕共享画面的句柄：组件只拿它挂到 <video> 上，不接触 livekit-client。 */
+export interface ScreenView {
+	key: string;
+	attach: (el: HTMLVideoElement) => () => void;
+}
+
+export type ScreenQuality = 'low' | 'medium' | 'high';
 
 /** 接收房间里的音轨（本地麦克风 + 远端），供回放缓存等本地处理使用。 */
 export interface AudioTap {
@@ -110,6 +121,8 @@ class VoiceSession {
 	selfId = $state('');
 	roomName = $state('');
 	canSpeak = $state(true);
+	canShare = $state(false);
+	sharing = $state(false);
 	peers = $state<Peer[]>([]);
 	micMuted = $state(false);
 	deafened = $state(false);
@@ -209,7 +222,7 @@ class VoiceSession {
 			this.roomName = tok.room;
 			const room = new Room({
 				adaptiveStream: false,
-				dynacast: false,
+				dynacast: true, // 没人看的屏幕共享清晰度层不发，省上行
 				webAudioMix: true, // 用 GainNode 播放远端声音，单人音量才能超过 100%
 				disconnectOnPageLeave: true
 			});
@@ -254,6 +267,8 @@ class VoiceSession {
 		const room = this.room;
 		this.room = null;
 		this.pub = null;
+		this.sharing = false;
+		this.screenViews.clear();
 		if (room) await room.disconnect();
 		this.audioBox?.replaceChildren();
 		this.phase = 'idle';
@@ -283,6 +298,45 @@ class VoiceSession {
 		}
 		this.applyVolumes();
 		await this.applyMute();
+	}
+
+	/** 开始或停止共享屏幕（浏览器支持时带上标签页或系统声音）。取消选择窗口不算错误。 */
+	async toggleShare() {
+		const lp = this.room?.localParticipant;
+		if (!lp || this.phase !== 'connected') return;
+		const on = !lp.isScreenShareEnabled;
+		try {
+			await lp.setScreenShareEnabled(
+				on,
+				{
+					audio: true,
+					systemAudio: 'include',
+					selfBrowserSurface: 'exclude',
+					surfaceSwitching: 'include',
+					contentHint: 'detail'
+				},
+				{
+					simulcast: true,
+					screenShareSimulcastLayers: [ScreenSharePresets.h360fps15, ScreenSharePresets.h720fps15]
+				}
+			);
+		} catch (e) {
+			if (e instanceof DOMException && e.name === 'NotAllowedError') return;
+			throw e;
+		} finally {
+			this.sharing = lp.isScreenShareEnabled;
+			this.refresh();
+		}
+	}
+
+	/** 观看某人的屏幕时选择清晰度层级（发布端用 simulcast 发三层）。 */
+	setScreenQuality(identity: string, q: ScreenQuality) {
+		const pub = this.room?.remoteParticipants
+			.get(identity)
+			?.getTrackPublication(Track.Source.ScreenShare);
+		pub?.setVideoQuality(
+			q === 'high' ? VideoQuality.HIGH : q === 'medium' ? VideoQuality.MEDIUM : VideoQuality.LOW
+		);
 	}
 
 	/** 把某人移出当前房间（访客任何成员都能踢，成员只有管理员能踢）。 */
@@ -328,6 +382,7 @@ class VoiceSession {
 			// Bot：个人音量 × 共享音量 × 闪避系数
 			if (p.identity === DJ_IDENTITY) v *= (this.dj?.volume ?? 1) * this.ducker.factor;
 			p.setVolume(v);
+			p.setVolume(v, Track.Source.ScreenShareAudio);
 		});
 	}
 
@@ -358,12 +413,23 @@ class VoiceSession {
 			.on(RoomEvent.TrackPublished, refresh)
 			.on(RoomEvent.TrackUnpublished, refresh)
 			.on(RoomEvent.LocalTrackPublished, refresh)
+			.on(RoomEvent.LocalTrackUnpublished, () => {
+				// 用户在浏览器自带的"停止共享"上点了停止
+				this.sharing = room.localParticipant.isScreenShareEnabled;
+				refresh();
+			})
+			.on(RoomEvent.ParticipantPermissionsChanged, refresh)
 			.on(RoomEvent.ParticipantNameChanged, refresh)
 			.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _pub, participant) => {
-				if (track.kind !== Track.Kind.Audio) return;
+				if (track.kind !== Track.Kind.Audio) {
+					refresh();
+					return;
+				}
 				const el = track.attach();
 				this.box().append(el);
-				if (!participant.identity.startsWith('bot:') && track.sid)
+				// 共享屏幕的声音不算说话，不参与电平和音乐闪避
+				const speech = track.source !== Track.Source.ScreenShareAudio;
+				if (speech && !participant.identity.startsWith('bot:') && track.sid)
 					this.meter.add(track.sid, participant.identity, track.mediaStreamTrack);
 				if (track.sid) this.taps.forEach((t) => t.add(track.sid!, track.mediaStreamTrack, true));
 				this.applyVolumes();
@@ -425,6 +491,21 @@ class VoiceSession {
 		const list = [peerOf(room.localParticipant, true)];
 		list[0].micMuted = this.micMuted;
 		room.remoteParticipants.forEach((p) => list.push(peerOf(p, false)));
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- 刷新内的临时集合
+		const seen = new Set<string>();
+		const all = [room.localParticipant, ...room.remoteParticipants.values()];
+		all.forEach((p, i) => {
+			const v = this.screenOf(p);
+			if (v) {
+				list[i].screen = v;
+				seen.add(v.key);
+			}
+		});
+		for (const k of this.screenViews.keys()) if (!seen.has(k)) this.screenViews.delete(k);
+		const perms = room.localParticipant.permissions;
+		const srcs = perms?.canPublishSources ?? [];
+		// TrackSource.SCREEN_SHARE = 3；列表为空表示不限来源
+		this.canShare = perms?.canPublish !== false && (srcs.length === 0 || srcs.includes(3));
 		this.peers = list;
 		const raw = room.remoteParticipants.get(DJ_IDENTITY)?.attributes['lumo.dj'] ?? '';
 		if (raw !== this.djRaw) {
@@ -433,6 +514,28 @@ class VoiceSession {
 			this.applyVolumes();
 			this.syncDuck();
 		}
+	}
+
+	// 按轨道缓存句柄，保证同一路画面每次刷新拿到的是同一个对象，<video> 不会重新挂载
+	private screenViews = new Map<string, ScreenView>();
+
+	private screenOf(p: Participant): ScreenView | undefined {
+		const pub = p.getTrackPublication(Track.Source.ScreenShare);
+		const t = pub?.videoTrack;
+		if (!t || pub.isMuted) return undefined;
+		const key = `${p.identity}/${t.sid ?? pub.trackSid}`;
+		let v = this.screenViews.get(key);
+		if (!v) {
+			v = {
+				key,
+				attach: (el) => {
+					t.attach(el);
+					return () => void t.detach(el);
+				}
+			};
+			this.screenViews.set(key, v);
+		}
+		return v;
 	}
 
 	private lastBytes: { at: number; sent: number; recv: number } | null = null;
