@@ -16,7 +16,9 @@ import (
 	"lumospeak/server/internal/auth"
 	"lumospeak/server/internal/httpx"
 	"lumospeak/server/internal/lk"
+	"lumospeak/server/internal/media"
 	"lumospeak/server/internal/presence"
+	"lumospeak/server/internal/settings"
 	"lumospeak/server/internal/store"
 	"lumospeak/server/internal/store/db"
 )
@@ -27,6 +29,10 @@ type Service struct {
 	St       *store.Store
 	Keys     lk.Keys
 	Presence *presence.Presence
+	Auth     *auth.Service
+	Rooms    *lk.RoomService
+	Settings *settings.Service
+	DataDir  string
 }
 
 func RoomName(channelID string) string { return RoomPrefix + channelID }
@@ -122,6 +128,34 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/spaces", auth.Require(http.HandlerFunc(s.listSpaces)))
 	mux.Handle("GET /api/spaces/{id}/channels", auth.Require(http.HandlerFunc(s.listChannels)))
 	mux.Handle("POST /api/channels/{id}/rtc-token", auth.Require(http.HandlerFunc(s.rtcToken)))
+	mux.Handle("PUT /api/me/avatar", s.Auth.CSRF(auth.Require(http.HandlerFunc(s.putAvatar))))
+	mux.Handle("DELETE /api/me/avatar", s.Auth.CSRF(auth.Require(http.HandlerFunc(s.deleteAvatar))))
+	s.manageRoutes(mux)
+}
+
+func (s *Service) putAvatar(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r.Context())
+	url, ok := saveIcon(w, r, s.DataDir)
+	if !ok {
+		return
+	}
+	if err := s.St.Q.UpdateAvatar(r.Context(), db.UpdateAvatarParams{AvatarUrl: url, ID: u.ID}); err != nil {
+		media.RemoveIcon(s.DataDir, url)
+		internal(w, err)
+		return
+	}
+	media.RemoveIcon(s.DataDir, u.AvatarURL)
+	httpx.JSON(w, http.StatusOK, map[string]string{"avatar_url": url})
+}
+
+func (s *Service) deleteAvatar(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r.Context())
+	if err := s.St.Q.UpdateAvatar(r.Context(), db.UpdateAvatarParams{AvatarUrl: "", ID: u.ID}); err != nil {
+		internal(w, err)
+		return
+	}
+	media.RemoveIcon(s.DataDir, u.AvatarURL)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 type spaceDTO struct {
@@ -152,6 +186,10 @@ type channelDTO struct {
 	GroupName    string            `json:"group_name"`
 	UserLimit    int64             `json:"user_limit"`
 	VoiceQuality string            `json:"voice_quality"`
+	CreatedBy    string            `json:"created_by,omitempty"`
+	CreatorName  string            `json:"creator_name,omitempty"`
+	ExpiresAt    int64             `json:"expires_at,omitempty"` // 毫秒；0 = 永久
+	CanManage    bool              `json:"can_manage,omitempty"` // 当前用户能改名 / 删除
 	Room         string            `json:"room,omitempty"`
 	Participants []presence.Member `json:"participants,omitempty"`
 }
@@ -173,9 +211,16 @@ func (s *Service) listChannels(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
+	u := auth.CurrentUser(ctx)
+	now := time.Now().UnixMilli()
 	out := make([]channelDTO, 0, len(rows))
 	for _, c := range rows {
-		d := channelDTO{ID: c.ID, Kind: c.Kind, Name: c.Name, Position: c.Position, GroupName: c.GroupName, UserLimit: c.UserLimit, VoiceQuality: c.VoiceQuality}
+		if c.ExpiresAt.Valid && c.ExpiresAt.Int64 <= now {
+			continue // 已到期，等清理任务删除
+		}
+		d := channelDTO{ID: c.ID, Kind: c.Kind, Name: c.Name, Position: c.Position, GroupName: c.GroupName, UserLimit: c.UserLimit, VoiceQuality: c.VoiceQuality,
+			CreatedBy: c.CreatedBy.String, CreatorName: c.CreatorName, ExpiresAt: nullMs(c.ExpiresAt),
+			CanManage: canManage(u, db.GetChannelRow{ExpiresAt: c.ExpiresAt, CreatedBy: c.CreatedBy})}
 		if c.Kind == "voice" {
 			d.Room = RoomName(c.ID)
 			d.Participants = s.Presence.Snapshot(d.Room)

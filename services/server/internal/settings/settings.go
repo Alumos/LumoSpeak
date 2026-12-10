@@ -40,6 +40,7 @@ type Values struct {
 	MediaQuotaMB         int    `json:"media_quota_mb"`       // 聊天图片总量上限，超出时先删最旧的
 	ImageMaxKB           int    `json:"image_max_kb"`         // 单张图片上限
 	ICP                  string `json:"icp"`                  // 备案号，登录页底部显示；空 = 不显示
+	TempChannelHours     int    `json:"temp_channel_hours"`   // 用户建的临时频道多久后删除
 }
 
 func Defaults() Values {
@@ -55,6 +56,7 @@ func Defaults() Values {
 		ImageRetentionDays:   30,
 		MediaQuotaMB:         1024,
 		ImageMaxKB:           300,
+		TempChannelHours:     24,
 	}
 }
 
@@ -107,6 +109,9 @@ func (v Values) Validate() *Invalid {
 	if e := inRange("image_max_kb", v.ImageMaxKB, 100, 2048); e != nil {
 		return e
 	}
+	if e := inRange("temp_channel_hours", v.TempChannelHours, 1, 720); e != nil {
+		return e
+	}
 	if !validICP(v.ICP) {
 		return &Invalid{"icp", "最多 64 个字，不能换行，首尾不能有空格"}
 	}
@@ -142,6 +147,7 @@ func (v Values) kv() map[string]string {
 		"image_max_kb":           strconv.Itoa(v.ImageMaxKB),
 		"bot_control":            v.BotControl,
 		"icp":                    v.ICP,
+		"temp_channel_hours":     strconv.Itoa(v.TempChannelHours),
 	}
 }
 
@@ -172,6 +178,7 @@ func parse(m map[string]string) Values {
 		"image_retention_days":   &v.ImageRetentionDays,
 		"media_quota_mb":         &v.MediaQuotaMB,
 		"image_max_kb":           &v.ImageMaxKB,
+		"temp_channel_hours":     &v.TempChannelHours,
 	} {
 		if n, err := strconv.Atoi(m[key]); err == nil {
 			*dst = n
@@ -198,6 +205,7 @@ func parse(m map[string]string) Values {
 			{&v.ImageRetentionDays, v.ImageRetentionDays >= 0 && v.ImageRetentionDays <= 365, d.ImageRetentionDays},
 			{&v.MediaQuotaMB, v.MediaQuotaMB >= 100 && v.MediaQuotaMB <= 51200, d.MediaQuotaMB},
 			{&v.ImageMaxKB, v.ImageMaxKB >= 100 && v.ImageMaxKB <= 2048, d.ImageMaxKB},
+			{&v.TempChannelHours, v.TempChannelHours >= 1 && v.TempChannelHours <= 720, d.TempChannelHours},
 		} {
 			if !fix.ok {
 				*fix.n = fix.defval
@@ -228,7 +236,7 @@ func Diff(a, b Values) []Change {
 
 var keys = []string{"registration_mode", "anon_temp_rooms", "guest_default_perms",
 	"message_retention_days", "temp_room_idle_minutes", "session_ttl_days", "backup_keep", "sound_limit", "bot_control",
-	"image_retention_days", "media_quota_mb", "image_max_kb", "icp"}
+	"image_retention_days", "media_quota_mb", "image_max_kb", "icp", "temp_channel_hours"}
 
 type Service struct {
 	St *store.Store

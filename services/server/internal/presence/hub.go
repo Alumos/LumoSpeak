@@ -158,5 +158,37 @@ func (h *Hub) writeLoop(ctx context.Context, conn *websocket.Conn, c *client) {
 	}
 }
 
+// SendAll 推送给所有在线连接（例如房间列表变了）。
+func (h *Hub) SendAll(t string, d any) {
+	h.each(func(*client) bool { return true }, envelope{T: t, D: d})
+}
+
+// SendUser 推送给某个用户的所有连接，返回他是否在线。
+func (h *Hub) SendUser(userID, t string, d any) bool {
+	return h.each(func(c *client) bool { return c.userID == userID }, envelope{T: t, D: d}) > 0
+}
+
+func (h *Hub) each(match func(*client) bool, msg envelope) int {
+	b, err := json.Marshal(msg)
+	if err != nil {
+		return 0
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n := 0
+	for c := range h.clients {
+		if !match(c) {
+			continue
+		}
+		n++
+		select {
+		case c.send <- b:
+		default:
+			c.cancel()
+		}
+	}
+	return n
+}
+
 // Send 向订阅了某个社区的所有连接推送一条消息 {t, d}。
 func (h *Hub) Send(spaceID, t string, d any) { h.Broadcast(spaceID, envelope{T: t, D: d}) }

@@ -29,6 +29,8 @@ type Channel struct {
 	UserLimit    int64
 	VoiceQuality string
 	CreatedAt    int64
+	CreatedBy    sql.NullString
+	ExpiresAt    sql.NullInt64
 }
 
 type Guest struct {

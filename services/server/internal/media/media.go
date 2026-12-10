@@ -3,6 +3,8 @@
 package media
 
 import (
+	"github.com/oklog/ulid/v2"
+
 	"bytes"
 	"context"
 	"errors"
@@ -34,6 +36,48 @@ func Dir(dataDir string) string { return filepath.Join(dataDir, "media", "images
 func Path(dataDir, id, ext string) string { return filepath.Join(Dir(dataDir), id+"."+ext) }
 
 func URL(id, ext string) string { return "/api/media/" + id + "." + ext }
+
+// 房间图标和用户头像：浏览器裁成正方形后上传，单独放在 media/icons，换图时删旧文件。
+const (
+	IconMaxBytes = 256 << 10
+	iconMaxEdge  = 512
+	iconPrefix   = "/api/media/icons/"
+)
+
+func iconPath(dataDir, file string) string { return filepath.Join(dataDir, "media", "icons", file) }
+
+// SaveIcon 校验并保存一张图标，返回它的 URL。
+func SaveIcon(dataDir string, b []byte) (string, error) {
+	if len(b) > IconMaxBytes {
+		return "", errors.New("图片最大 256 KB")
+	}
+	ext, w, h, err := Check(b)
+	if err != nil {
+		return "", err
+	}
+	if w > iconMaxEdge || h > iconMaxEdge {
+		return "", errors.New("图片边长不能超过 512 像素")
+	}
+	file := ulid.Make().String() + "." + ext
+	if err := os.MkdirAll(filepath.Dir(iconPath(dataDir, file)), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(iconPath(dataDir, file), b, 0o644); err != nil {
+		return "", err
+	}
+	return iconPrefix + file, nil
+}
+
+// RemoveIcon 删除 SaveIcon 保存的文件；不是本站图标的 URL 忽略。
+func RemoveIcon(dataDir, url string) {
+	file, ok := strings.CutPrefix(url, iconPrefix)
+	if !ok {
+		return
+	}
+	if id, ext, _ := strings.Cut(file, "."); idRe.MatchString(id) && (ext == "webp" || ext == "jpg") {
+		_ = os.Remove(iconPath(dataDir, file))
+	}
+}
 
 var ErrFormat = errors.New("只支持 WebP 或 JPEG 图片")
 
@@ -177,26 +221,33 @@ func Sweep(ctx context.Context, st *store.Store, dataDir string, now time.Time) 
 // Routes 提供图片文件：按不可猜的 ID 公开，内容固定可长期缓存（也可以走 CDN）。
 func Routes(mux *http.ServeMux, dataDir string) {
 	mux.HandleFunc("GET /api/media/{file}", func(w http.ResponseWriter, r *http.Request) {
-		id, ext, _ := strings.Cut(r.PathValue("file"), ".")
-		ctype := map[string]string{"webp": "image/webp", "jpg": "image/jpeg"}[ext]
-		if ctype == "" || !idRe.MatchString(id) {
-			http.NotFound(w, r)
-			return
-		}
-		f, err := os.Open(Path(dataDir, id, ext))
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		defer f.Close()
-		info, err := f.Stat()
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		w.Header().Set("Content-Type", ctype)
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		http.ServeContent(w, r, "", info.ModTime(), f)
+		serve(w, r, func(id, ext string) string { return Path(dataDir, id, ext) })
 	})
+	mux.HandleFunc("GET /api/media/icons/{file}", func(w http.ResponseWriter, r *http.Request) {
+		serve(w, r, func(id, ext string) string { return iconPath(dataDir, id+"."+ext) })
+	})
+}
+
+func serve(w http.ResponseWriter, r *http.Request, path func(id, ext string) string) {
+	id, ext, _ := strings.Cut(r.PathValue("file"), ".")
+	ctype := map[string]string{"webp": "image/webp", "jpg": "image/jpeg"}[ext]
+	if ctype == "" || !idRe.MatchString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := os.Open(path(id, ext))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, "", info.ModTime(), f)
 }

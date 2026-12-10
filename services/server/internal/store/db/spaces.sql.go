@@ -7,7 +7,25 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
+
+const addAllUsersToSpace = `-- name: AddAllUsersToSpace :exec
+INSERT INTO space_members (space_id, user_id, role, joined_at)
+SELECT ?, id, CASE WHEN site_role = 'member' THEN 'member' ELSE 'admin' END, ? FROM users
+WHERE TRUE
+ON CONFLICT (space_id, user_id) DO NOTHING
+`
+
+type AddAllUsersToSpaceParams struct {
+	SpaceID  string
+	JoinedAt int64
+}
+
+func (q *Queries) AddAllUsersToSpace(ctx context.Context, arg AddAllUsersToSpaceParams) error {
+	_, err := q.db.ExecContext(ctx, addAllUsersToSpace, arg.SpaceID, arg.JoinedAt)
+	return err
+}
 
 const addSpaceMember = `-- name: AddSpaceMember :exec
 INSERT INTO space_members (space_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)
@@ -31,6 +49,22 @@ func (q *Queries) AddSpaceMember(ctx context.Context, arg AddSpaceMemberParams) 
 	return err
 }
 
+const countActiveTempChannels = `-- name: CountActiveTempChannels :one
+SELECT COUNT(*) FROM channels WHERE created_by = ? AND expires_at IS NOT NULL AND expires_at > ?
+`
+
+type CountActiveTempChannelsParams struct {
+	CreatedBy sql.NullString
+	ExpiresAt sql.NullInt64
+}
+
+func (q *Queries) CountActiveTempChannels(ctx context.Context, arg CountActiveTempChannelsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countActiveTempChannels, arg.CreatedBy, arg.ExpiresAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countSpaces = `-- name: CountSpaces :one
 SELECT COUNT(*) FROM spaces
 `
@@ -43,8 +77,8 @@ func (q *Queries) CountSpaces(ctx context.Context) (int64, error) {
 }
 
 const createChannel = `-- name: CreateChannel :exec
-INSERT INTO channels (id, space_id, kind, name, position, group_name, user_limit, voice_quality, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO channels (id, space_id, kind, name, position, group_name, user_limit, voice_quality, created_at, created_by, expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateChannelParams struct {
@@ -57,6 +91,8 @@ type CreateChannelParams struct {
 	UserLimit    int64
 	VoiceQuality string
 	CreatedAt    int64
+	CreatedBy    sql.NullString
+	ExpiresAt    sql.NullInt64
 }
 
 func (q *Queries) CreateChannel(ctx context.Context, arg CreateChannelParams) error {
@@ -70,6 +106,8 @@ func (q *Queries) CreateChannel(ctx context.Context, arg CreateChannelParams) er
 		arg.UserLimit,
 		arg.VoiceQuality,
 		arg.CreatedAt,
+		arg.CreatedBy,
+		arg.ExpiresAt,
 	)
 	return err
 }
@@ -97,8 +135,26 @@ func (q *Queries) CreateSpace(ctx context.Context, arg CreateSpaceParams) error 
 	return err
 }
 
+const deleteChannel = `-- name: DeleteChannel :exec
+DELETE FROM channels WHERE id = ?
+`
+
+func (q *Queries) DeleteChannel(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteChannel, id)
+	return err
+}
+
+const deleteSpace = `-- name: DeleteSpace :exec
+DELETE FROM spaces WHERE id = ?
+`
+
+func (q *Queries) DeleteSpace(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteSpace, id)
+	return err
+}
+
 const getChannel = `-- name: GetChannel :one
-SELECT id, space_id, kind, name, user_limit, voice_quality FROM channels WHERE id = ?
+SELECT id, space_id, kind, name, user_limit, voice_quality, created_by, expires_at FROM channels WHERE id = ?
 `
 
 type GetChannelRow struct {
@@ -108,6 +164,8 @@ type GetChannelRow struct {
 	Name         string
 	UserLimit    int64
 	VoiceQuality string
+	CreatedBy    sql.NullString
+	ExpiresAt    sql.NullInt64
 }
 
 func (q *Queries) GetChannel(ctx context.Context, id string) (GetChannelRow, error) {
@@ -120,6 +178,8 @@ func (q *Queries) GetChannel(ctx context.Context, id string) (GetChannelRow, err
 		&i.Name,
 		&i.UserLimit,
 		&i.VoiceQuality,
+		&i.CreatedBy,
+		&i.ExpiresAt,
 	)
 	return i, err
 }
@@ -140,9 +200,28 @@ func (q *Queries) GetMemberRole(ctx context.Context, arg GetMemberRoleParams) (s
 	return role, err
 }
 
+const getSpace = `-- name: GetSpace :one
+SELECT id, name, icon, owner_id, created_at FROM spaces WHERE id = ?
+`
+
+func (q *Queries) GetSpace(ctx context.Context, id string) (Space, error) {
+	row := q.db.QueryRowContext(ctx, getSpace, id)
+	var i Space
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Icon,
+		&i.OwnerID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const listChannels = `-- name: ListChannels :many
-SELECT id, space_id, kind, name, position, group_name, user_limit, voice_quality
-FROM channels WHERE space_id = ? ORDER BY position, created_at
+SELECT c.id, c.space_id, c.kind, c.name, c.position, c.group_name, c.user_limit, c.voice_quality,
+       c.created_by, c.expires_at, COALESCE(u.display_name, '') AS creator_name
+FROM channels c LEFT JOIN users u ON u.id = c.created_by
+WHERE c.space_id = ? ORDER BY c.position, c.created_at
 `
 
 type ListChannelsRow struct {
@@ -154,6 +233,9 @@ type ListChannelsRow struct {
 	GroupName    string
 	UserLimit    int64
 	VoiceQuality string
+	CreatedBy    sql.NullString
+	ExpiresAt    sql.NullInt64
+	CreatorName  string
 }
 
 func (q *Queries) ListChannels(ctx context.Context, spaceID string) ([]ListChannelsRow, error) {
@@ -174,7 +256,90 @@ func (q *Queries) ListChannels(ctx context.Context, spaceID string) ([]ListChann
 			&i.GroupName,
 			&i.UserLimit,
 			&i.VoiceQuality,
+			&i.CreatedBy,
+			&i.ExpiresAt,
+			&i.CreatorName,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChannelsByCreator = `-- name: ListChannelsByCreator :many
+SELECT c.id, c.space_id, c.kind, c.name, c.expires_at, c.created_at, s.name AS space_name
+FROM channels c JOIN spaces s ON s.id = c.space_id
+WHERE c.created_by = ? ORDER BY c.created_at DESC
+`
+
+type ListChannelsByCreatorRow struct {
+	ID        string
+	SpaceID   string
+	Kind      string
+	Name      string
+	ExpiresAt sql.NullInt64
+	CreatedAt int64
+	SpaceName string
+}
+
+func (q *Queries) ListChannelsByCreator(ctx context.Context, createdBy sql.NullString) ([]ListChannelsByCreatorRow, error) {
+	rows, err := q.db.QueryContext(ctx, listChannelsByCreator, createdBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChannelsByCreatorRow
+	for rows.Next() {
+		var i ListChannelsByCreatorRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SpaceID,
+			&i.Kind,
+			&i.Name,
+			&i.ExpiresAt,
+			&i.CreatedAt,
+			&i.SpaceName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExpiredChannels = `-- name: ListExpiredChannels :many
+SELECT id, space_id, kind FROM channels WHERE expires_at IS NOT NULL AND expires_at <= ?
+`
+
+type ListExpiredChannelsRow struct {
+	ID      string
+	SpaceID string
+	Kind    string
+}
+
+func (q *Queries) ListExpiredChannels(ctx context.Context, expiresAt sql.NullInt64) ([]ListExpiredChannelsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listExpiredChannels, expiresAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExpiredChannelsRow
+	for rows.Next() {
+		var i ListExpiredChannelsRow
+		if err := rows.Scan(&i.ID, &i.SpaceID, &i.Kind); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -255,4 +420,53 @@ func (q *Queries) ListUserSpaces(ctx context.Context, userID string) ([]ListUser
 		return nil, err
 	}
 	return items, nil
+}
+
+const nextChannelPosition = `-- name: NextChannelPosition :one
+SELECT CAST(COALESCE(MAX(position), 0) + 1 AS INTEGER) FROM channels WHERE space_id = ?
+`
+
+func (q *Queries) NextChannelPosition(ctx context.Context, spaceID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, nextChannelPosition, spaceID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const updateChannel = `-- name: UpdateChannel :exec
+UPDATE channels SET name = ?, user_limit = ?, voice_quality = ?, expires_at = ? WHERE id = ?
+`
+
+type UpdateChannelParams struct {
+	Name         string
+	UserLimit    int64
+	VoiceQuality string
+	ExpiresAt    sql.NullInt64
+	ID           string
+}
+
+func (q *Queries) UpdateChannel(ctx context.Context, arg UpdateChannelParams) error {
+	_, err := q.db.ExecContext(ctx, updateChannel,
+		arg.Name,
+		arg.UserLimit,
+		arg.VoiceQuality,
+		arg.ExpiresAt,
+		arg.ID,
+	)
+	return err
+}
+
+const updateSpace = `-- name: UpdateSpace :exec
+UPDATE spaces SET name = ?, icon = ? WHERE id = ?
+`
+
+type UpdateSpaceParams struct {
+	Name string
+	Icon string
+	ID   string
+}
+
+func (q *Queries) UpdateSpace(ctx context.Context, arg UpdateSpaceParams) error {
+	_, err := q.db.ExecContext(ctx, updateSpace, arg.Name, arg.Icon, arg.ID)
+	return err
 }

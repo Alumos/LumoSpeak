@@ -66,3 +66,6 @@ UPDATE users SET pw_hash = ? WHERE id = ?;
 
 -- name: UpdateDisplayName :exec
 UPDATE users SET display_name = ? WHERE id = ?;
+
+-- name: UpdateAvatar :exec
+UPDATE users SET avatar_url = ? WHERE id = ?;

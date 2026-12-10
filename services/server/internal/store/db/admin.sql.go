@@ -329,6 +329,20 @@ func (q *Queries) StorageCounts(ctx context.Context) (StorageCountsRow, error) {
 	return i, err
 }
 
+const updateAvatar = `-- name: UpdateAvatar :exec
+UPDATE users SET avatar_url = ? WHERE id = ?
+`
+
+type UpdateAvatarParams struct {
+	AvatarUrl string
+	ID        string
+}
+
+func (q *Queries) UpdateAvatar(ctx context.Context, arg UpdateAvatarParams) error {
+	_, err := q.db.ExecContext(ctx, updateAvatar, arg.AvatarUrl, arg.ID)
+	return err
+}
+
 const updateDisplayName = `-- name: UpdateDisplayName :exec
 UPDATE users SET display_name = ? WHERE id = ?
 `

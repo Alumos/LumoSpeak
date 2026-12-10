@@ -13,10 +13,11 @@ invites        (code UNIQUE, created_by, max_uses NULL -- NULL=不限, used_coun
                 expires_at NULL, revoked_at, created_at)
 invite_uses    (code, user_id, used_at)
 
-spaces         (id, name, icon, owner_id, created_at)
+spaces         (id, name, icon -- 图标 URL（/api/media/icons/…），空 = 首字, owner_id, created_at)
 space_members  (space_id, user_id, role -- admin|member, joined_at, PRIMARY KEY(space_id,user_id))
 channels       (id, space_id, kind -- text|voice, name, position, group_name,
-                user_limit, voice_quality -- standard|hd, created_at)
+                user_limit, voice_quality -- standard|hd, created_at,
+                created_by NULL, expires_at NULL -- 空 = 永久；到期后每分钟清理一次)
 
 join_codes     (code PRIMARY KEY, pw_hash NULL,
                 target_kind -- temp|channel, channel_id NULL, room_name,
@@ -34,7 +35,7 @@ sound_clips    (id, space_id, name, icon, file_path, duration_ms, uploaded_by, c
 settings       (key PRIMARY KEY, value)
                -- registration_mode, allow_anon_temp_rooms, icp（备案号，空 = 不显示）,
                -- 保留与配额（管理后台可调，括号内为默认值，0 表示永久）：
-               -- message_retention_days(180), image_retention_days(30),
+               -- message_retention_days(180), image_retention_days(30), temp_channel_hours(24),
                -- media_quota_mb(1024), image_max_kb(300), sound_clips_per_space(60),
                -- temp_room_idle_minutes(30), session_ttl_days(30), backup_keep(7)
 settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设置修改记录
@@ -97,10 +98,13 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/spaces` | 我加入的社区 |
-| POST | `/spaces` · PATCH/DELETE `/spaces/{id}` | |
-| GET | `/spaces/{id}/channels` | 频道树，附带每个语音频道的在线成员快照 |
-| POST | `/spaces/{id}/channels` · PATCH/DELETE `/channels/{id}` | |
+| GET | `/spaces` | 我能看到的房间（界面叫“房间”，代码叫 space；所有注册用户都在所有房间里） |
+| POST | `/spaces` · PATCH/DELETE `/spaces/{id}` | 仅管理员。`{name}` 1–24 字；新房间自带“闲聊”“语音”两个频道并加入所有用户；最后一个房间不能删 |
+| PUT/DELETE | `/spaces/{id}/icon` | 仅管理员。请求体是图片本身（浏览器裁成正方形，WebP / JPEG，≤ 256 KB、边长 ≤ 512），换图时删旧文件 |
+| PUT/DELETE | `/me/avatar` | 自己的头像，规则同上 |
+| GET | `/spaces/{id}/channels` | 频道树，附带每个语音频道的在线成员快照；每个频道带 `created_by`、`creator_name`、`expires_at`（毫秒，0 = 永久）、`can_manage` |
+| POST | `/spaces/{id}/channels` | `{kind, name, hours?, user_limit?, voice_quality?}`。管理员：`hours` 0 = 永久，最长一年。普通用户：忽略这些参数，建的是临时频道（`temp_channel_hours` 后删除），每人同时最多 3 个，超出 409 |
+| PATCH/DELETE | `/channels/{id}` | 管理员可改所有字段、删除任意频道；创建者只能给自己的临时频道改名或删除。删除语音频道时同时删除 LiveKit 房间（里面的人被断开），消息和访客口令级联删除 |
 | POST | `/channels/{id}/rtc-token` | → `{token, room, identity, voice_quality}`。房间名 `ch_<channel_id>`，身份 `u:<user_id>`，令牌 10 分钟有效，可发布 microphone / screen_share / screen_share_audio；频道满员时 409 `channel_full` |
 | GET | `/channels/{id}/messages?before=<id>&limit=50` | 文字频道历史消息，按时间正序返回，每条带 `reactions: {emoji: [identity…]}`；`limit` ≤ 100 |
 | POST | `/channels/{id}/messages` | `{body, reply_to?, images?: [id]}` 发送消息：去掉首尾空白后 0–2000 字（没有图片时至少 1 字）；最多 4 张图，必须是自己上传、尚未发出的；每人 10 秒最多 20 条（发消息和点表情合计）。每条消息带 `images: [{id, url, w, h}]` |
@@ -164,6 +168,8 @@ lumo-bot 的内部接口（`BOT_INTERNAL_URL`，默认 `http://lumo-bot:8090`，
 | t | d | 说明 |
 | --- | --- | --- |
 | `hello` | `{user_id}` | 连接建立 |
+| `spaces.changed` | `{}` | 房间增删改，客户端重新拉 `/api/spaces` |
+| `channels.changed` | `{space_id}` | 该房间的频道增删改或到期删除，客户端重新拉频道树 |
 | `voice.state` | `{room, space_id, channel_id, participants:[{identity,name,avatar,kind}]}` | 频道树中的在线成员（来自 webhook；`sub` 时先推一次全部语音频道的快照）。闭麦状态只在房间内经 LiveKit 事件获得 |
 | `msg.new` / `msg.del` | 消息 / `{channel_id, id}` | 只用于文字频道；`msg.edit` 暂未实现 |
 | `reaction` | `{channel_id, message_id, emoji, author_id, on}` | |
