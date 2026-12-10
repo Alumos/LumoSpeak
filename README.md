@@ -20,14 +20,15 @@ Self-hosted · One port · One `docker compose up`
 LumoSpeak is a small, self-hosted voice platform for gaming groups and friends. It pairs a battle-tested WebRTC SFU ([LiveKit](https://livekit.io)) with a single Go binary that serves the web app, the API and the signaling proxy, so a whole deployment fits on one VPS and exposes exactly **one port number**.
 
 > [!NOTE]
-> Current release: v0.1.1. All planned features (M0–M5) are implemented and awaiting on-server acceptance. See the [roadmap](#roadmap).
+> Current release: v0.2.0. All planned features (M0–M5 and the M7 redesign) are implemented and awaiting on-server acceptance. See the [roadmap](#roadmap).
 
 ## Features
 
 - **Built for latency** — Opus with DTX and RED, single-port UDP media straight to your VPS, no TURN detour by default. Target: < 120 ms mouth-to-ear within a region.
 - **One port, no reverse proxy** — `7881/tcp` serves the web app, API, WebSocket and LiveKit signaling (HTTP and HTTPS on the same port); `7881/udp` carries voice.
 - **CDN-friendly** — put any CDN in front of `7881/tcp`; voice keeps flowing directly over UDP, so call quality is unaffected.
-- **Guests without accounts** *(M2)* — share a room code and password (or a link) and friends are talking in under 20 seconds.
+- **Guests without accounts** *(M2)* — create a code (optionally with a password) or a link for a voice channel, and friends are talking in under 20 seconds.
+- **Admin console** *(M7)* — `/admin` manages users, rooms and channels, guest codes and site settings; see who is in voice with latency and IP, remove them or drag them to another channel.
 - **Fun stuff** *(M4)* — soundboard, a music bot with auto-ducking, floating reactions.
 - **Bounded storage** — every kind of growing data has a retention period or cap, adjustable from the admin panel, so the data directory doesn't grow forever.
 - **Small footprint** — SQLite, no Redis, no Postgres; a ~15 MB distroless image for amd64 and arm64.
@@ -114,6 +115,7 @@ If you already have Go 1.27 and Node.js 24+ installed, `scripts/hostenv.sh make 
 | M4 · Fun | Soundboard, music bot with ducking | ✅ Code done (live call check on VPS pending) |
 | M5 · More | Chat images, screen sharing, 30-second replay, spatial audio | ✅ Code done (live call check on VPS pending) |
 | ~~M6 · Desktop~~ | ~~Tauri shell with global push-to-talk~~ | Dropped: browser only |
+| M7 · Redesign | Room rail and grouped channels, temporary channels, avatars and room icons, admin console, echo latency test, faster channel switching | ✅ Code done (live call check on VPS pending) |
 
 ## Contributing
 
