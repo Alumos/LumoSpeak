@@ -37,6 +37,7 @@
 
 	async function save(token?: string) {
 		if (!draft) return;
+		draft.icp = draft.icp.trim();
 		busy = true;
 		try {
 			if (!token) {
@@ -105,7 +106,8 @@
 		bot_control: '点歌权限',
 		image_retention_days: '图片保留天数',
 		media_quota_mb: '图片总量上限',
-		image_max_kb: '单张图片上限'
+		image_max_kb: '单张图片上限',
+		icp: '备案号'
 	};
 	const VALUES: Record<string, string> = {
 		invite: '邀请制',
@@ -172,6 +174,9 @@
 				关闭
 			</ToggleGroup.Item>
 		</ToggleGroup.Root>
+	</Row>
+	<Row label="备案号" hint="显示在登录页底部，留空不显示">
+		<Input class="w-56" maxlength={64} placeholder="京ICP备00000000号" bind:value={draft.icp} />
 	</Row>
 	<Row label="允许未登录的人开房间" hint="每个 IP 每小时 3 次，最长 24 小时">
 		<Switch bind:checked={draft.anon_temp_rooms} />

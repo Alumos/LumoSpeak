@@ -7,6 +7,7 @@ class Session {
 	setupRequired = $state(false);
 	registration = $state<SessionInfo['registration']>('invite');
 	imageMaxKB = $state(300);
+	icp = $state('');
 
 	async refresh() {
 		const s = await api<SessionInfo>('GET', '/session');
@@ -15,6 +16,7 @@ class Session {
 		this.setupRequired = s.setup_required;
 		this.registration = s.registration;
 		this.imageMaxKB = s.image_max_kb ?? 300;
+		this.icp = s.icp ?? '';
 		this.ready = true;
 	}
 

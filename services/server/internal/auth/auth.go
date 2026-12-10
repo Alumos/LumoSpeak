@@ -53,6 +53,8 @@ type Service struct {
 	SessionTTL func(context.Context) time.Duration
 	// ImageMaxKB 返回单张聊天图片的上限，告诉浏览器压缩到多大
 	ImageMaxKB func(context.Context) int
+	// ICP 返回备案号（未登录也返回，登录页底部要显示）
+	ICP func(context.Context) string
 }
 
 func (s *Service) ttl(ctx context.Context) time.Duration {
@@ -135,6 +137,7 @@ type sessionResp struct {
 	SetupRequired bool   `json:"setup_required"`
 	Registration  string `json:"registration"` // invite | open | closed
 	ImageMaxKB    int    `json:"image_max_kb,omitempty"`
+	ICP           string `json:"icp,omitempty"` // 备案号，登录页底部显示
 }
 
 func (s *Service) handleSession(w http.ResponseWriter, r *http.Request) {
@@ -158,6 +161,9 @@ func (s *Service) handleSession(w http.ResponseWriter, r *http.Request) {
 	resp.Registration = s.RegistrationMode(r.Context())
 	if s.ImageMaxKB != nil {
 		resp.ImageMaxKB = s.ImageMaxKB(r.Context())
+	}
+	if s.ICP != nil {
+		resp.ICP = s.ICP(r.Context())
 	}
 	httpx.JSON(w, http.StatusOK, resp)
 }

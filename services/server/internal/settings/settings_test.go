@@ -28,6 +28,13 @@ func TestValidateAndDiff(t *testing.T) {
 	if e := v.Validate(); e == nil || e.Key != "temp_room_idle_minutes" {
 		t.Fatalf("want temp_room_idle_minutes error, got %v", e)
 	}
+	for icp, ok := range map[string]bool{"": true, "京ICP备12345678号-1": true, " 京ICP备1号": false, "a\nb": false} {
+		w := Defaults()
+		w.ICP = icp
+		if (w.Validate() == nil) != ok {
+			t.Fatalf("icp %q: valid=%v", icp, !ok)
+		}
+	}
 	b := Defaults()
 	b.BackupKeep = 3
 	if c := Diff(Defaults(), b); len(c) != 1 || c[0] != (Change{"backup_keep", "7", "3"}) {

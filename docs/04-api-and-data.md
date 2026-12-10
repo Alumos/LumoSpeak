@@ -32,7 +32,7 @@ attachments    (id, message_id, uploader, ext, bytes, width, height, created_at)
 
 sound_clips    (id, space_id, name, icon, file_path, duration_ms, uploaded_by, created_at)
 settings       (key PRIMARY KEY, value)
-               -- registration_mode, allow_anon_temp_rooms,
+               -- registration_mode, allow_anon_temp_rooms, icp（备案号，空 = 不显示）,
                -- 保留与配额（管理后台可调，括号内为默认值，0 表示永久）：
                -- message_retention_days(180), image_retention_days(30),
                -- media_quota_mb(1024), image_max_kb(300), sound_clips_per_space(60),
@@ -79,7 +79,7 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/session` | 当前身份（成员 / 访客 / 匿名）、csrf、`setup_required`（站点是否还没有站长）、`registration`（`invite` 默认 / `open` / `closed`，来自 settings 表的 `registration_mode`） |
+| GET | `/session` | 当前身份（成员 / 访客 / 匿名）、csrf、`setup_required`（站点是否还没有站长）、`registration`（`invite` 默认 / `open` / `closed`，来自 settings 表的 `registration_mode`）、`image_max_kb`、`icp`（备案号，有值时返回，未登录也返回，登录页底部显示并链接到 beian.miit.gov.cn） |
 | POST | `/setup` | `{token, username, display_name?, password}`：用初始化令牌创建站长并登录；已有站长时返回 409 |
 | POST | `/auth/register` | `{username, display_name, password, invite?}`：邀请码不区分大小写、忽略空格和横线，使用次数在同一事务里原子扣减；注册后自动加入站点上的所有社区 |
 | GET | `/invites` | 邀请码列表（站长和管理员） |

@@ -51,6 +51,8 @@
 - 2026-12-09T14:12Z [TOOL] 验证：make check 全绿（含新增 TestM1Flow 端到端集成测试：setup→默认社区→邀请→注册→一次性邀请不可复用→成员不能建邀请→rtc-token 声明校验→伪造 webhook 404→webhook 推送 voice.state→频道快照）；本机 LiveKit 1.13.11（.cache/bin，127.0.0.1+lo0）下 lumo 启动 ListRooms 200、补建默认社区；ego-lite 中注册 tester_a 成功，试音页合成音频驱动电平/门限正常。
 - 2026-12-09T14:45Z [TOOL] M2 落地：迁移 00003（join_codes、guests）、queries/guests.sql；internal/guest（口令查询、建房、频道口令、作废、踢人、访客 join/session/rtc-token/leave/upgrade、Janitor）；auth 导出 CreateAccount/StartSession/RandomCode/NormalizeCode/HashToken/AllowRegister；ratelimit.Backoff；lk.DeleteRoom/UpdateParticipant；前端 /r/[code]、ControlBar、RoomDialog、UpgradeDialog、登录页“加入房间”卡片、Stage 访客标记与踢人。TestM2Guests + TestBackoff 通过，make check 全绿。
 - 2026-12-10T09:10+08:00 [USER] 屏幕共享原本不在用户计划内，做完后用户选择保留并提交。路线图上的其余功能（如 M5d 空间音频）开工前先问用户。
+- 2026-12-10T12:30+08:00 [USER] 部署后语音连不上，原因是用户浏览器的 WebRTC 插件限制了 UDP，不是服务器问题。用户要求登录页底部显示备案号：做成后台设置 icp。
+- 2026-12-10T12:30+08:00 [CODE] LiveKit 的 use_external_ip=true 时，即使填了 node_ip 也会被 STUN 结果覆盖；要手动指定 IP，需要同时设 use_external_ip=false。
 
 ## [DISCOVERIES]
 - 2026-12-09T12:07Z [ASSUMPTION] 浏览器失焦无法捕获全局热键 → 网页版默认语音激活，按键说话需 M6 Tauri 桌面壳。

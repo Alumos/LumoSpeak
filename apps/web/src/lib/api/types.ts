@@ -13,6 +13,7 @@ export interface SessionInfo {
 	setup_required: boolean;
 	registration: 'invite' | 'open' | 'closed';
 	image_max_kb?: number;
+	icp?: string;
 }
 
 export interface Space {
@@ -90,6 +91,7 @@ export interface SiteSettings {
 	image_retention_days: number;
 	media_quota_mb: number;
 	image_max_kb: number;
+	icp: string;
 	message_retention_days: number;
 	temp_room_idle_minutes: number;
 	session_ttl_days: number;

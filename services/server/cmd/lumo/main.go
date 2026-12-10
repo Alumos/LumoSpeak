@@ -185,6 +185,7 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 			return time.Duration(settingsSvc.Must(ctx).SessionTTLDays) * 24 * time.Hour
 		},
 		ImageMaxKB: func(ctx context.Context) int { return settingsSvc.Must(ctx).ImageMaxKB },
+		ICP:        func(ctx context.Context) string { return settingsSvc.Must(ctx).ICP },
 	}
 	adminSvc := &admin.Service{St: st, Auth: authSvc, Settings: settingsSvc, DataDir: cfg.DataDir, DBPath: cfg.Path("lumo.db")}
 	go adminSvc.Janitor(ctx)

@@ -36,7 +36,9 @@
 	}
 </script>
 
-<main class="flex min-h-full flex-wrap content-center items-start justify-center gap-4 bg-bg-0 p-4">
+<main
+	class="relative flex min-h-full flex-wrap content-center items-start justify-center gap-4 bg-bg-0 p-4 pb-12"
+>
 	<AuthCard title="加入房间" action="下一步" submit={joinRoom} error={roomError} standalone={false}>
 		<Field
 			id="room-code"
@@ -69,4 +71,14 @@
 			{/if}
 		{/snippet}
 	</AuthCard>
+	{#if session.icp}
+		<a
+			href="https://beian.miit.gov.cn/"
+			target="_blank"
+			rel="noopener noreferrer"
+			class="absolute inset-x-0 bottom-4 text-center text-[12px] text-text-3 hover:text-text-2"
+		>
+			{session.icp}
+		</a>
+	{/if}
 </main>

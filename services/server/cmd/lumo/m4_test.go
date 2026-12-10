@@ -261,6 +261,18 @@ func TestM4Bot(t *testing.T) {
 		t.Fatalf("owner skip %d", code)
 	}
 	owner.do("PATCH", "/api/admin/settings", map[string]any{"settings": map[string]any{"bot_control": "members"}}, nil)
+	// 备案号：未登录的 /api/session 也带出来，非法值拒绝
+	if code := owner.do("PATCH", "/api/admin/settings", map[string]any{"settings": map[string]any{"icp": "京ICP备12345678号-1"}}, nil); code != 200 {
+		t.Fatalf("save icp %d", code)
+	}
+	var pub struct{ ICP string }
+	newClient(t, ts).do("GET", "/api/session", nil, &pub)
+	if pub.ICP != "京ICP备12345678号-1" {
+		t.Fatalf("public icp %q", pub.ICP)
+	}
+	if code := owner.do("PATCH", "/api/admin/settings", map[string]any{"settings": map[string]any{"icp": "a\nb"}}, nil); code != 400 {
+		t.Fatalf("bad icp %d", code)
+	}
 
 	// 访客：默认没有点歌权限，但能看状态；不能碰别的房间
 	g := newClient(t, ts)

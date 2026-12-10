@@ -14,6 +14,9 @@ import (
 
 	"lumospeak/server/internal/store"
 	"lumospeak/server/internal/store/db"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 type Perms struct {
@@ -36,6 +39,7 @@ type Values struct {
 	ImageRetentionDays   int    `json:"image_retention_days"` // 聊天图片保留天数，0 = 永久
 	MediaQuotaMB         int    `json:"media_quota_mb"`       // 聊天图片总量上限，超出时先删最旧的
 	ImageMaxKB           int    `json:"image_max_kb"`         // 单张图片上限
+	ICP                  string `json:"icp"`                  // 备案号，登录页底部显示；空 = 不显示
 }
 
 func Defaults() Values {
@@ -100,7 +104,25 @@ func (v Values) Validate() *Invalid {
 	if e := inRange("media_quota_mb", v.MediaQuotaMB, 100, 51200); e != nil {
 		return e
 	}
-	return inRange("image_max_kb", v.ImageMaxKB, 100, 2048)
+	if e := inRange("image_max_kb", v.ImageMaxKB, 100, 2048); e != nil {
+		return e
+	}
+	if !validICP(v.ICP) {
+		return &Invalid{"icp", "最多 64 个字，不能换行，首尾不能有空格"}
+	}
+	return nil
+}
+
+func validICP(s string) bool {
+	if utf8.RuneCountInString(s) > 64 || strings.TrimSpace(s) != s {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
 }
 
 // kv 把设置编码成 settings 表的字符串值。
@@ -119,6 +141,7 @@ func (v Values) kv() map[string]string {
 		"media_quota_mb":         strconv.Itoa(v.MediaQuotaMB),
 		"image_max_kb":           strconv.Itoa(v.ImageMaxKB),
 		"bot_control":            v.BotControl,
+		"icp":                    v.ICP,
 	}
 }
 
@@ -130,6 +153,9 @@ func parse(m map[string]string) Values {
 	}
 	if s, ok := m["bot_control"]; ok {
 		v.BotControl = s
+	}
+	if s, ok := m["icp"]; ok && validICP(s) {
+		v.ICP = s
 	}
 	if b, err := strconv.ParseBool(m["anon_temp_rooms"]); err == nil {
 		v.AnonTempRooms = b
@@ -202,7 +228,7 @@ func Diff(a, b Values) []Change {
 
 var keys = []string{"registration_mode", "anon_temp_rooms", "guest_default_perms",
 	"message_retention_days", "temp_room_idle_minutes", "session_ttl_days", "backup_keep", "sound_limit", "bot_control",
-	"image_retention_days", "media_quota_mb", "image_max_kb"}
+	"image_retention_days", "media_quota_mb", "image_max_kb", "icp"}
 
 type Service struct {
 	St *store.Store
