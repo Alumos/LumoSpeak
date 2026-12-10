@@ -79,6 +79,7 @@
 - 2026-12-10T07:40+08:00 [TOOL] M4a 飘屏表情（852ce97）、M4b 音效板完成：session 增加 onPeerData/sendData（参与者 data 与服务器 data 分开）；internal/sound（WAV 校验、上传/列表/删除/文件、孤儿清理）、迁移 00006、settings.sound_limit；前端 wav.ts、soundboard store、SoundBoard 面板、Hotkeys 数字键。下一步 M4c 音乐 Bot。
 - 2026-12-10T08:10+08:00 [TOOL] M4 代码完成：M4b 音效板（c210210）、M4c part1 lumo-bot（36f3162）、part2 server 转发 internal/music + bot_control 设置 + 前端 PlayBar/MusicButton/闪避。下一步 M5（按 docs/06）；VPS 待验项见 docs/06 M4 状态。
 - 2026-12-10T08:25+08:00 [TOOL] M4 完成并 CI 全绿（d17c149，bot-live 1.5 s 76 包）。M5a 聊天图片完成：迁移 00007 attachments、internal/media、settings image_retention_days/media_quota_mb/image_max_kb、session 返回 image_max_kb、ChatPanel 粘贴/拖入/选择。下一步 M5b 30 秒回放。
+- 2026-12-10T09:40+08:00 [TOOL] M5 四块代码完成：M5a 图片(ed61715)、M5b 回放(625d900)、M5c 屏幕共享(614d650)、M5d 空间音频。待 VPS 验证：多人听感、回放标记、屏幕共享画面与声音、声像。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。

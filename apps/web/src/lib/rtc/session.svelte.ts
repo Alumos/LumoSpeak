@@ -2,6 +2,7 @@
 import {
 	ConnectionState,
 	DisconnectReason,
+	RemoteAudioTrack,
 	Room,
 	RoomEvent,
 	ScreenSharePresets,
@@ -136,6 +137,9 @@ class VoiceSession {
 	private room: Room | null = null;
 	private pub: LocalTrackPublication | null = null;
 	private audioBox: HTMLElement | null = null;
+	// 远端声音走自己的 AudioContext，每路插一个 StereoPannerNode 做左右声像（docs/02 §5.5）
+	private actx: AudioContext | null = null;
+	private panners = new Map<string, { node: StereoPannerNode; identity: string }>();
 	private statsTimer: ReturnType<typeof setInterval> | undefined;
 	private mutedBeforeDeafen = false;
 	private djRaw = '';
@@ -220,10 +224,11 @@ class VoiceSession {
 			if (seq !== this.joinSeq) return;
 			this.selfId = tok.identity;
 			this.roomName = tok.room;
+			this.actx ??= new AudioContext({ latencyHint: 'interactive' });
 			const room = new Room({
+				webAudioMix: { audioContext: this.actx }, // 用 GainNode 播放远端声音，单人音量才能超过 100%
 				adaptiveStream: false,
 				dynacast: true, // 没人看的屏幕共享清晰度层不发，省上行
-				webAudioMix: true, // 用 GainNode 播放远端声音，单人音量才能超过 100%
 				disconnectOnPageLeave: true
 			});
 			this.room = room;
@@ -269,6 +274,7 @@ class VoiceSession {
 		this.pub = null;
 		this.sharing = false;
 		this.screenViews.clear();
+		this.panners.clear();
 		if (room) await room.disconnect();
 		this.audioBox?.replaceChildren();
 		this.phase = 'idle';
@@ -370,12 +376,14 @@ class VoiceSession {
 	}
 
 	/** 调整某人在本地的音量（0–2）或本地静音，只影响自己听到的。 */
-	setPeerVolume(identity: string, patch: { v?: number; muted?: boolean }) {
+	setPeerVolume(identity: string, patch: { v?: number; muted?: boolean; p?: number }) {
 		setVolume(identity, patch);
 		this.applyVolumes();
 	}
 
 	private applyVolumes() {
+		for (const { node, identity } of this.panners.values())
+			node.pan.setTargetAtTime(volumeOf(identity).p ?? 0, 0, 0.05);
 		this.room?.remoteParticipants.forEach((p) => {
 			const pv = volumeOf(p.identity);
 			let v = this.deafened || pv.muted ? 0 : pv.v;
@@ -425,6 +433,13 @@ class VoiceSession {
 					refresh();
 					return;
 				}
+				if (this.actx && track.sid && track instanceof RemoteAudioTrack) {
+					const node = new StereoPannerNode(this.actx, {
+						pan: volumeOf(participant.identity).p ?? 0
+					});
+					track.setWebAudioPlugins([node]);
+					this.panners.set(track.sid, { node, identity: participant.identity });
+				}
 				const el = track.attach();
 				this.box().append(el);
 				// 共享屏幕的声音不算说话，不参与电平和音乐闪避
@@ -438,6 +453,8 @@ class VoiceSession {
 			.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
 				track.detach().forEach((el) => el.remove());
 				if (track.sid) {
+					this.panners.get(track.sid)?.node.disconnect();
+					this.panners.delete(track.sid);
 					this.meter.remove(track.sid);
 					this.taps.forEach((t) => t.remove(track.sid!));
 				}

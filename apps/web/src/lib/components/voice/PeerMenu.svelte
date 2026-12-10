@@ -8,7 +8,7 @@
 	import { volumeOf } from '#lib/audio/volumes.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
 
-	// 右键（触屏长按）呼出：本地音量 0–200%、本地静音、移出房间
+	// 右键（触屏长按）呼出：本地音量 0–200%、左右位置、本地静音、移出房间
 	let {
 		identity,
 		name,
@@ -53,6 +53,20 @@
 				<span class="w-10 shrink-0 text-right text-[12px] text-text-2 tabular-nums">
 					{Math.round(pv.v * 100)}%
 				</span>
+			</div>
+			<div class="flex items-center gap-2 px-2 pb-2 text-[12px] text-text-3">
+				<span>左</span>
+				<Slider
+					type="single"
+					min={-1}
+					max={1}
+					step={0.1}
+					value={pv.p ?? 0}
+					disabled={pv.muted}
+					onValueChange={(p: number) => voice.setPeerVolume(identity, { p })}
+					aria-label="左右位置"
+				/>
+				<span>右</span>
 			</div>
 			<ContextMenu.CheckboxItem
 				checked={pv.muted}

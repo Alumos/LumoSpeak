@@ -20,6 +20,13 @@ describe('peer volumes', () => {
 		expect(mod.volumes['u:a']).toBeUndefined();
 	});
 
+	it('stores pan clamped to -1..1 and forgets it at centre', () => {
+		mod.setVolume('u:p', { p: -3 });
+		expect(mod.volumeOf('u:p').p).toBe(-1);
+		mod.setVolume('u:p', { p: 0 });
+		expect(mod.volumes['u:p']).toBeUndefined();
+	});
+
 	it('keeps only the 200 most recently changed people', () => {
 		for (let i = 0; i < 205; i++) {
 			vi.setSystemTime(1_000 + i);
