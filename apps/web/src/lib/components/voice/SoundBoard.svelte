@@ -108,11 +108,11 @@
 				{#each soundboard.clips as c, i (c.id)}
 					<div class="group relative">
 						<button
-							class="flex h-10 w-full items-center gap-1.5 rounded-md border border-line bg-bg-2 px-2 text-left text-[13px] hover:border-line-strong hover:bg-bg-3 disabled:opacity-50"
+							class="flex h-10 w-full items-center gap-1.5 rounded-md border border-line bg-bg-2 px-2 text-left text-sm hover:border-line-strong hover:bg-bg-3 disabled:opacity-50"
 							disabled={voice.phase !== 'connected' || cooling}
 							onclick={() => soundboard.trigger(c.id)}
 						>
-							{#if i < 9 && prefs.sfxKeys}<span class="text-[11px] text-text-3 tabular-nums">
+							{#if i < 9 && prefs.sfxKeys}<span class="text-2xs text-text-3 tabular-nums">
 									{i + 1}
 								</span>{/if}
 							<span class="truncate">{c.name}</span>

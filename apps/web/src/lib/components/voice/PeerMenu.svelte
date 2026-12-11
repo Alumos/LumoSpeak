@@ -50,11 +50,11 @@
 					onValueChange={(v: number) => voice.setPeerVolume(identity, { v })}
 					aria-label="音量"
 				/>
-				<span class="w-10 shrink-0 text-right text-[12px] text-text-2 tabular-nums">
+				<span class="w-10 shrink-0 text-right text-xs text-text-2 tabular-nums">
 					{Math.round(pv.v * 100)}%
 				</span>
 			</div>
-			<div class="flex items-center gap-2 px-2 pb-2 text-[12px] text-text-3">
+			<div class="flex items-center gap-2 px-2 pb-2 text-xs text-text-3">
 				<span>左</span>
 				<Slider
 					type="single"

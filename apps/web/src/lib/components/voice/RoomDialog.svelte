@@ -56,7 +56,7 @@
 			<div class="flex flex-col items-center gap-2 py-2">
 				<span class="font-mono text-3xl tracking-[0.2em]">{formatCode(result.code)}</span>
 				<button
-					class="flex max-w-full items-center gap-2 rounded-md px-2 py-1 text-[13px] text-text-2 hover:bg-bg-3 hover:text-text-1"
+					class="flex max-w-full items-center gap-2 rounded-md px-2 py-1 text-sm text-text-2 hover:bg-bg-3 hover:text-text-1"
 					onclick={copy}
 				>
 					<span class="truncate">{roomUrl(result.code)}</span>
@@ -81,7 +81,7 @@
 					maxlength={32}
 				/>
 				<Button type="submit" class="h-10" disabled={busy}>生成访客链接</Button>
-				{#if error}<p class="text-[13px] text-danger" role="alert">{error}</p>{/if}
+				{#if error}<p class="text-sm text-danger" role="alert">{error}</p>{/if}
 			</form>
 		{/if}
 	</Dialog.Content>

@@ -188,20 +188,20 @@
 				]}
 			>
 				<div class="w-8 shrink-0">
-					{#if first}<Avatar name={m.author_name} class="size-8 text-[13px]" />{/if}
+					{#if first}<Avatar name={m.author_name} class="size-8 text-sm" />{/if}
 				</div>
 				<div class="min-w-0 flex-1">
 					{#if first}
 						<div class="flex items-baseline gap-2">
-							<span class="truncate text-[13px] font-medium">{m.author_name}</span>
+							<span class="truncate text-sm font-medium">{m.author_name}</span>
 							{#if m.author_id.startsWith('guest:')}
-								<span class="rounded bg-bg-3 px-1 text-[11px] text-text-3">访客</span>
+								<span class="rounded bg-bg-3 px-1 text-2xs text-text-3">访客</span>
 							{/if}
-							<time class="shrink-0 text-[11px] text-text-3">{time(m.created_at)}</time>
+							<time class="shrink-0 text-2xs text-text-3">{time(m.created_at)}</time>
 						</div>
 					{/if}
 					{#if m.body}
-						<div class="chat-body text-[14px] leading-relaxed break-words">
+						<div class="chat-body text-base leading-relaxed break-words">
 							<!-- eslint-disable-next-line svelte/no-at-html-tags -- render() 先整体转义，只输出自己生成的标签 -->
 							{@html render(m.body, myName)}
 						</div>
@@ -228,7 +228,7 @@
 							{#each Object.entries(m.reactions) as [emoji, who] (emoji)}
 								<button
 									class={[
-										'flex h-6 items-center gap-1 rounded-full border px-2 text-[12px] tabular-nums',
+										'flex h-6 items-center gap-1 rounded-full border px-2 text-xs tabular-nums',
 										mine(m, emoji)
 											? 'border-brand/60 bg-brand/15'
 											: 'border-line bg-bg-1 hover:border-line-strong'
@@ -254,7 +254,7 @@
 						<Popover.Content class="flex w-auto gap-0.5 p-1" side="top" align="end">
 							{#each EMOJIS as emoji (emoji)}
 								<button
-									class="grid size-8 place-items-center rounded text-[18px] hover:bg-bg-3"
+									class="grid size-8 place-items-center rounded text-lg hover:bg-bg-3"
 									onclick={() => void react(m, emoji)}
 								>
 									{emoji}
@@ -277,7 +277,7 @@
 	</div>
 	{#if !readonly}
 		<form
-			class="m-3 mt-0 flex flex-wrap items-end gap-2 rounded-card border border-line bg-bg-1 p-2 focus-within:border-line-strong"
+			class="m-3 mt-0 flex flex-wrap items-end gap-2 rounded-card border border-line bg-bg-0/40 p-2 transition-colors focus-within:border-brand/60"
 			onsubmit={(e) => {
 				e.preventDefault();
 				void send();
@@ -328,7 +328,7 @@
 				<ImagePlus class="size-4" />
 			</button>
 			<textarea
-				class="[field-sizing:content] max-h-40 min-h-6 flex-1 resize-none bg-transparent px-1 py-0.5 text-[14px] outline-none placeholder:text-text-3"
+				class="[field-sizing:content] max-h-40 min-h-6 flex-1 resize-none bg-transparent px-1 py-0.5 text-base outline-none placeholder:text-text-3"
 				rows="1"
 				maxlength="2000"
 				{placeholder}

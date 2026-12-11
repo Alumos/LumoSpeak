@@ -54,7 +54,7 @@
 </script>
 
 <div class="mb-5 flex items-center">
-	<h1 class="flex-1 text-[18px] font-medium">房间与频道</h1>
+	<h1 class="flex-1 text-lg font-medium">房间与频道</h1>
 	<Button variant="outline" class="h-9" onclick={() => editSpace(null)}><Plus />新建房间</Button>
 </div>
 
@@ -62,7 +62,7 @@
 	{#each rooms as r (r.space.id)}
 		<section class="rounded-card border border-line bg-bg-2">
 			<header class="flex items-center gap-3 border-b border-line px-3 py-2.5">
-				<Avatar name={r.space.name} src={r.space.icon} class="size-9 rounded-[12px] text-[15px]" />
+				<Avatar name={r.space.name} src={r.space.icon} class="size-9 rounded-[12px] text-md" />
 				<span class="min-w-0 flex-1 truncate font-medium">{r.space.name}</span>
 				<button
 					class={tool}
@@ -82,7 +82,7 @@
 					<Pencil />
 				</button>
 			</header>
-			<ul class="p-1.5 text-[13px]">
+			<ul class="p-1.5 text-sm">
 				{#each r.channels as c (c.id)}
 					<li class="group flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-bg-3">
 						{#if c.kind === 'voice'}<Volume2 class="size-4 text-text-3" />{:else}<Hash
@@ -90,10 +90,10 @@
 							/>{/if}
 						<span class="min-w-0 flex-1 truncate">{c.name}</span>
 						{#if c.kind === 'voice' && (c.participants?.length ?? 0) > 0}
-							<span class="text-[12px] text-speak">{c.participants?.length} 人在线</span>
+							<span class="text-xs text-speak">{c.participants?.length} 人在线</span>
 						{/if}
-						{#if c.creator_name}<span class="text-[12px] text-text-3">{c.creator_name}</span>{/if}
-						<span class="w-16 text-right text-[12px] text-text-3">
+						{#if c.creator_name}<span class="text-xs text-text-3">{c.creator_name}</span>{/if}
+						<span class="w-16 text-right text-xs text-text-3">
 							{c.expires_at ? remaining(c.expires_at, now) : '永久'}
 						</span>
 						<button class={tool} aria-label="编辑频道" onclick={() => editChannel(c)}>

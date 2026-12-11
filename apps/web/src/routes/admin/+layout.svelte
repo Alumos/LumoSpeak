@@ -11,6 +11,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import type { LayoutProps } from './$types';
+	import Backdrop from '#lib/components/shell/Backdrop.svelte';
 
 	let { children }: LayoutProps = $props();
 
@@ -24,11 +25,12 @@
 	] as const;
 
 	const link =
-		'flex h-9 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-text-2 hover:bg-bg-3 hover:text-text-1 aria-[current=page]:bg-bg-3 aria-[current=page]:text-text-1 [&_svg]:size-4';
+		'flex h-10 shrink-0 items-center gap-2.5 rounded-md px-3 text-text-2 transition-colors hover:bg-bg-3 hover:text-text-1 aria-[current=page]:bg-brand/20 aria-[current=page]:text-text-1 [&_svg]:size-[18px]';
 </script>
 
+<Backdrop key="admin" />
 <div
-	class="grid h-full grid-cols-[208px_1fr] bg-bg-0 max-[767px]:grid-cols-1 max-[767px]:grid-rows-[auto_1fr]"
+	class="grid h-full grid-cols-[224px_1fr] bg-glass-0 max-[767px]:grid-cols-1 max-[767px]:grid-rows-[auto_1fr]"
 >
 	<nav
 		class="flex flex-col gap-0.5 p-3 max-[767px]:flex-row max-[767px]:overflow-x-auto"
@@ -48,7 +50,7 @@
 		{/each}
 	</nav>
 	<main
-		class="min-h-0 overflow-y-auto rounded-tl-card border-t border-l border-line bg-bg-1 max-[767px]:rounded-none max-[767px]:border-l-0"
+		class="min-h-0 overflow-y-auto rounded-tl-card border-t border-l border-line bg-glass-1 glass max-[767px]:rounded-none max-[767px]:border-l-0"
 	>
 		<div class="mx-auto max-w-[920px] px-6 py-6 max-[767px]:px-4">{@render children()}</div>
 	</main>

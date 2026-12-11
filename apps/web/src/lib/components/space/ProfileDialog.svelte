@@ -68,10 +68,10 @@
 				onPick={(b: Blob) => void setAvatar(b)}
 				onClear={() => void setAvatar(null)}
 			/>
-			<p class="-mt-3 text-center text-[13px] text-text-3">@{me.username}</p>
+			<p class="-mt-3 text-center text-sm text-text-3">@{me.username}</p>
 			<Field id="profile-name" label="显示名" bind:value={name} maxlength={32} required />
 			<Button type="submit" class="h-10" disabled={busy}>保存</Button>
-			{#if error}<p class="text-[13px] text-danger" role="alert">{error}</p>{/if}
+			{#if error}<p class="text-sm text-danger" role="alert">{error}</p>{/if}
 		</form>
 	</Dialog.Content>
 </Dialog.Root>

@@ -4,6 +4,7 @@
 	import Avatar from './Avatar.svelte';
 	import PeerMenu from './PeerMenu.svelte';
 	import Floaters from './Floaters.svelte';
+	import Segmented from '#lib/components/shell/Segmented.svelte';
 	import { voice, type Peer, type ScreenQuality } from '#lib/rtc/session.svelte.js';
 	import { level } from '#lib/audio/level.js';
 
@@ -33,16 +34,18 @@
 		}
 	});
 
-	const levels: [ScreenQuality, string][] = [
-		['high', '高'],
-		['medium', '中'],
-		['low', '低']
+	const levels: { value: ScreenQuality; label: string }[] = [
+		{ value: 'high', label: '高' },
+		{ value: 'medium', label: '中' },
+		{ value: 'low', label: '低' }
 	];
+	const speaking =
+		'data-[speaking]:border-speak data-[speaking]:shadow-[0_0_28px_-6px_var(--speak)]';
 </script>
 
 {#snippet badges(p: Peer)}
 	{#if p.kind === 'guest'}
-		<span class="shrink-0 rounded bg-bg-3 px-1 text-[11px] text-text-3">访客</span>
+		<span class="shrink-0 rounded bg-bg-3 px-1 text-2xs text-text-3">访客</span>
 	{/if}
 	{#if p.replay}
 		<span
@@ -75,31 +78,26 @@
 					{@attach focused.screen.attach}
 				></video>
 				<div
-					class="absolute top-5 right-5 flex items-center gap-1 rounded-card bg-bg-0/80 p-1 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100 focus-within:opacity-100"
+					class="absolute top-5 right-5 flex items-center gap-1 rounded-card bg-glass-1 p-1 opacity-0 ring-1 ring-line glass transition-opacity group-hover:opacity-100 focus-within:opacity-100"
 				>
 					{#if !focused.isLocal}
-						{#each levels as [q, label] (q)}
-							<button
-								class={[
-									'h-7 rounded px-2 text-[12px]',
-									quality === q ? 'bg-bg-3 text-text-1' : 'text-text-3 hover:text-text-1'
-								]}
-								aria-pressed={quality === q}
-								onclick={() => (quality = q)}
-							>
-								{label}
-							</button>
-						{/each}
+						<Segmented
+							size="sm"
+							label="清晰度"
+							options={levels}
+							value={quality}
+							onchange={(q: ScreenQuality) => (quality = q)}
+						/>
 					{/if}
 					<button
-						class="grid size-7 place-items-center rounded text-text-3 hover:text-text-1"
+						class="grid size-8 place-items-center rounded-md text-text-2 hover:bg-bg-3 hover:text-text-1"
 						aria-label="全屏"
 						onclick={() => void stage?.requestFullscreen()}
 					>
 						<Maximize class="size-4" />
 					</button>
 					<button
-						class="grid size-7 place-items-center rounded text-text-3 hover:text-text-1"
+						class="grid size-8 place-items-center rounded-md text-text-2 hover:bg-bg-3 hover:text-text-1"
 						aria-label="收起"
 						onclick={() => (focus = null)}
 					>
@@ -111,10 +109,13 @@
 				{#each voice.peers as p (p.identity)}
 					<PeerMenu identity={p.identity} name={p.name} enabled={!p.isLocal} canKick={canKick(p)}>
 						<div
-							class="flex h-10 shrink-0 items-center gap-2 rounded-card border border-line bg-bg-1 pr-3 pl-1.5 text-[13px] transition-colors duration-75 data-[speaking]:border-speak"
+							class={[
+								'flex h-11 shrink-0 items-center gap-2 rounded-full border border-line bg-glass-1 pr-3.5 pl-1.5 text-sm glass transition-[border-color,box-shadow] duration-100',
+								speaking
+							]}
 							{@attach level(() => voice.levelOf(p.identity, p.isLocal))}
 						>
-							<Avatar name={p.name} class="size-7 text-[12px]" />
+							<Avatar name={p.name} class="size-8 text-xs" />
 							<span class="max-w-32 truncate">{p.name}</span>
 							{@render badges(p)}
 						</div>
@@ -129,7 +130,7 @@
 		>
 			{#each sharers as p (p.screen!.key)}
 				<button
-					class="relative mx-auto aspect-[4/3] w-full max-w-[360px] overflow-hidden rounded-card border border-line bg-black"
+					class="relative mx-auto aspect-[4/3] w-full max-w-[400px] overflow-hidden rounded-card border border-line bg-black shadow-lg transition-transform hover:-translate-y-0.5"
 					aria-label="放大 {p.name} 的屏幕"
 					onclick={() => (focus = p.identity)}
 				>
@@ -141,7 +142,7 @@
 						{@attach p.screen!.attach}
 					></video>
 					<span
-						class="absolute bottom-2 left-2 max-w-[80%] truncate rounded bg-bg-0/80 px-1.5 py-0.5 text-[12px]"
+						class="absolute bottom-2 left-2 max-w-[80%] truncate rounded-md bg-glass-1 px-2 py-0.5 text-xs glass"
 					>
 						{p.name}
 					</span>
@@ -150,16 +151,19 @@
 			{#each voice.peers as p (p.identity)}
 				<PeerMenu identity={p.identity} name={p.name} enabled={!p.isLocal} canKick={canKick(p)}>
 					<div
-						class="group relative mx-auto flex aspect-[4/3] w-full max-w-[360px] flex-col items-center justify-center gap-3 rounded-card border border-line bg-bg-1 transition-colors duration-75 data-[speaking]:border-speak"
+						class={[
+							'group relative mx-auto flex aspect-[4/3] w-full max-w-[400px] flex-col items-center justify-center gap-4 rounded-card border border-line bg-glass-1 glass transition-[border-color,box-shadow] duration-100',
+							speaking
+						]}
 						{@attach level(() => voice.levelOf(p.identity, p.isLocal))}
 					>
 						<span
 							class="rounded-full"
-							style="box-shadow: 0 0 0 calc(var(--lvl, 0) * 10px) color-mix(in oklab, var(--speak) 35%, transparent)"
+							style="box-shadow: 0 0 0 calc(var(--lvl, 0) * 12px) color-mix(in oklab, var(--speak) 35%, transparent)"
 						>
-							<Avatar name={p.name} class="size-16 text-[22px]" />
+							<Avatar name={p.name} class="size-20 text-3xl" />
 						</span>
-						<span class="flex max-w-[90%] items-center gap-1.5 text-[13px]">
+						<span class="flex max-w-[90%] items-center gap-1.5 text-base font-medium">
 							<span class="truncate">{p.name}</span>
 							{@render badges(p)}
 						</span>

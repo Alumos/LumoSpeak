@@ -13,6 +13,8 @@
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import IconButton from '#lib/components/shell/IconButton.svelte';
+	import Backdrop from '#lib/components/shell/Backdrop.svelte';
+	import Hitokoto from '#lib/components/shell/Hitokoto.svelte';
 	import SettingsDialog from '#lib/components/settings/SettingsDialog.svelte';
 	import Hotkeys from '#lib/components/voice/Hotkeys.svelte';
 	import ChatPanel from '#lib/components/chat/ChatPanel.svelte';
@@ -135,14 +137,15 @@
 </script>
 
 <Hotkeys />
+<Backdrop key={spaces.currentId ?? 'home'} />
 
 <div
 	class={[
-		'grid h-full grid-cols-[76px_248px_1fr] bg-bg-0 max-[639px]:grid-cols-[68px_1fr]',
+		'grid h-full grid-cols-[80px_272px_1fr] max-[639px]:grid-cols-[72px_1fr]',
 		mainVisible && 'max-[639px]:grid-cols-[1fr]'
 	]}
 >
-	<div class={['flex min-h-0 flex-col', mainVisible && 'max-[639px]:hidden']}>
+	<div class={['flex min-h-0 flex-col bg-glass-0', mainVisible && 'max-[639px]:hidden']}>
 		<RoomRail
 			onCreate={siteAdmin
 				? () => {
@@ -155,16 +158,16 @@
 
 	<aside
 		class={[
-			'flex min-h-0 flex-col rounded-tl-card border-t border-l border-line bg-bg-1',
+			'flex min-h-0 flex-col rounded-tl-card border-t border-l border-line bg-glass-1 glass',
 			mainVisible && 'max-[639px]:hidden'
 		]}
 	>
 		{#if isAdmin}
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger
-					class="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-line px-4 hover:bg-bg-2"
+					class="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line px-4 transition-colors hover:bg-bg-3"
 				>
-					<span class="truncate font-medium">{spaces.current?.name ?? ''}</span>
+					<span class="truncate text-md font-medium">{spaces.current?.name ?? ''}</span>
 					<ChevronDown class="size-4 shrink-0 text-text-3" />
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content class="w-52" align="start">
@@ -182,7 +185,7 @@
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
 		{:else}
-			<h1 class="flex h-12 shrink-0 items-center border-b border-line px-4 font-medium">
+			<h1 class="flex h-14 shrink-0 items-center border-b border-line px-4 text-md font-medium">
 				<span class="truncate">{spaces.current?.name ?? ''}</span>
 			</h1>
 		{/if}
@@ -209,16 +212,16 @@
 			/>
 		</div>
 
-		<footer class="flex h-16 shrink-0 items-center gap-1 border-t border-line px-2">
+		<footer class="flex h-16 shrink-0 items-center gap-0.5 border-t border-line px-2">
 			<button
-				class="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1.5 text-left hover:bg-bg-3"
+				class="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1.5 text-left transition-colors hover:bg-bg-3"
 				aria-label="个人资料"
 				onclick={() => (profileOpen = true)}
 			>
-				<Avatar name={myName} src={me.avatar_url} class="size-8 text-[13px]" />
+				<Avatar name={myName} src={me.avatar_url} class="size-9 text-sm" />
 				<span class="min-w-0 flex-1">
-					<span class="block truncate text-[13px] font-medium">{myName}</span>
-					<span class="flex items-center gap-1.5 text-[12px] text-text-3">
+					<span class="block truncate text-sm font-medium">{myName}</span>
+					<span class="flex items-center gap-1.5 text-xs text-text-3">
 						<NetworkBadge />
 						{#if inRoom}
 							<span class="truncate" class:text-warn={voice.phase === 'connecting'}>
@@ -233,15 +236,19 @@
 					href={resolve('/admin')}
 					aria-label="管理后台"
 					title="管理后台"
-					class="grid size-8 place-items-center rounded-icon text-text-2 hover:bg-bg-3 hover:text-text-1"
+					class="grid size-9 place-items-center rounded-icon text-text-2 transition-colors hover:bg-bg-3 hover:text-text-1"
 				>
-					<ShieldCheck class="size-4" />
+					<ShieldCheck class="size-[18px]" />
 				</a>
 			{/if}
-			<IconButton label="设置" class="size-8 [&_svg]:size-4" onclick={() => (settingsOpen = true)}>
+			<IconButton
+				label="设置"
+				class="size-9 [&_svg]:size-[18px]"
+				onclick={() => (settingsOpen = true)}
+			>
 				<Settings2 />
 			</IconButton>
-			<IconButton label="退出登录" class="size-8 [&_svg]:size-4" onclick={logout}>
+			<IconButton label="退出登录" class="size-9 [&_svg]:size-[18px]" onclick={logout}>
 				<LogOut />
 			</IconButton>
 		</footer>
@@ -249,14 +256,14 @@
 
 	<main
 		class={[
-			'flex min-h-0 flex-col border-t border-line bg-bg-2',
+			'flex min-h-0 flex-col border-t border-line bg-glass-2',
 			!mainVisible && 'max-[639px]:hidden'
 		]}
 	>
 		<section class="relative flex min-h-0 flex-1">
 			{#if textChannel}
-				<div class="flex min-w-0 flex-1 flex-col">
-					<header class="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4">
+				<div class="flex min-w-0 flex-1 flex-col bg-glass-1 glass">
+					<header class="flex h-14 shrink-0 items-center gap-2 border-b border-line px-4">
 						<IconButton
 							label="返回"
 							class="-ml-2 size-8 min-[640px]:hidden [&_svg]:size-4"
@@ -264,8 +271,8 @@
 						>
 							<ArrowLeft />
 						</IconButton>
-						<Hash class="size-4 text-text-3" />
-						<span class="font-medium">{textChannel.name}</span>
+						<Hash class="size-[18px] text-text-3" />
+						<span class="text-md font-medium">{textChannel.name}</span>
 					</header>
 					<div class="min-h-0 flex-1">
 						{#key textChannel.id}
@@ -280,9 +287,19 @@
 					</div>
 				</div>
 			{:else if inRoom}
-				<div class="min-w-0 flex-1"><Stage /></div>
+				<div class="flex min-w-0 flex-1 flex-col">
+					<div class="flex shrink-0 justify-center px-4 pt-5 empty:hidden">
+						<Hitokoto key={voice.channelId ?? ''} />
+					</div>
+					<div class="min-h-0 flex-1"><Stage /></div>
+				</div>
 			{:else}
-				<div class="grid flex-1 place-items-center overflow-y-auto"><DeviceCheck /></div>
+				<div class="flex flex-1 flex-col items-center justify-center gap-6 overflow-y-auto p-4">
+					<Hitokoto key={spaces.currentId ?? ''} />
+					<div class="w-full max-w-[460px] rounded-card bg-glass-1 ring-1 ring-line glass">
+						<DeviceCheck />
+					</div>
+				</div>
 			{/if}
 			{#if inRoom && !textChannel}
 				<RoomChat bind:open={chatOpen} {selfId} {myName} canModerate={isAdmin} />

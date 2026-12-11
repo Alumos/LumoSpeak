@@ -35,9 +35,9 @@
 		.catch((e: unknown) => toast.error(e instanceof ApiError ? e.message : '加载失败'));
 </script>
 
-<h1 class="mb-5 text-[18px] font-medium">操作记录</h1>
+<h1 class="mb-5 text-lg font-medium">操作记录</h1>
 {#if rows.length}
-	<ul class="text-[13px]">
+	<ul class="text-sm">
 		{#each rows as r (r.id)}
 			<li class="flex gap-4 border-b border-line py-2 last:border-b-0">
 				<span class="w-24 shrink-0 text-text-3 tabular-nums">{when(r.at)}</span>
@@ -47,5 +47,5 @@
 		{/each}
 	</ul>
 {:else}
-	<p class="text-[13px] text-text-3">还没有记录</p>
+	<p class="text-sm text-text-3">还没有记录</p>
 {/if}

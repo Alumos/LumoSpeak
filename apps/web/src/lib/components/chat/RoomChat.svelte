@@ -34,10 +34,10 @@
 
 {#if open && conv}
 	<aside
-		class="flex w-80 shrink-0 flex-col border-l border-line bg-bg-2 max-[639px]:absolute max-[639px]:inset-0 max-[639px]:z-10 max-[639px]:w-auto max-[639px]:border-l-0"
+		class="flex w-[340px] shrink-0 flex-col border-l border-line bg-glass-1 glass max-[639px]:absolute max-[639px]:inset-0 max-[639px]:z-10 max-[639px]:w-auto max-[639px]:border-l-0"
 	>
-		<header class="flex h-12 shrink-0 items-center justify-between border-b border-line pr-2 pl-4">
-			<span class="text-[13px] font-medium">房间聊天</span>
+		<header class="flex h-14 shrink-0 items-center justify-between border-b border-line pr-2 pl-4">
+			<span class="text-md font-medium">房间聊天</span>
 			<IconButton label="收起" class="size-8 [&_svg]:size-4" onclick={() => (open = false)}>
 				<X />
 			</IconButton>

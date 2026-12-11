@@ -2,7 +2,7 @@
 	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
+	import Segmented from '#lib/components/shell/Segmented.svelte';
 	import Row from './Row.svelte';
 	import { when } from '#lib/admin/format.js';
 	import { api, ApiError } from '#lib/api/client.js';
@@ -89,105 +89,67 @@
 		return `将删除 ${parts.join('、')}`;
 	});
 
+	type Perm = keyof SiteSettings['guest_default_perms'];
 	const perms = $derived(
 		draft
-			? Object.entries(draft.guest_default_perms)
+			? (Object.entries(draft.guest_default_perms) as [Perm, boolean][])
 					.filter(([, on]) => on)
 					.map(([k]) => k)
 			: []
 	);
+	const regModes: { value: SiteSettings['registration_mode']; label: string }[] = [
+		{ value: 'invite', label: '邀请制' },
+		{ value: 'open', label: '开放' },
+		{ value: 'closed', label: '关闭' }
+	];
+	const permOptions: { value: Perm; label: string }[] = [
+		{ value: 'speak', label: '说话' },
+		{ value: 'chat', label: '聊天' },
+		{ value: 'music', label: '点歌' }
+	];
+	const botModes: { value: SiteSettings['bot_control']; label: string }[] = [
+		{ value: 'members', label: '所有成员' },
+		{ value: 'admins', label: '仅管理员' }
+	];
 </script>
 
 {#if storage && draft}
 	{@const u = storage.usage}
 	<Row label="注册方式">
-		<ToggleGroup.Root
-			type="single"
-			variant="outline"
+		<Segmented
+			label="注册方式"
+			options={regModes}
 			value={draft.registration_mode}
-			onValueChange={(v: string) =>
-				v && draft && (draft.registration_mode = v as SiteSettings['registration_mode'])}
-		>
-			<ToggleGroup.Item
-				value="invite"
-				class="px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1"
-			>
-				邀请制
-			</ToggleGroup.Item>
-			<ToggleGroup.Item
-				value="open"
-				class="px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1"
-			>
-				开放
-			</ToggleGroup.Item>
-			<ToggleGroup.Item
-				value="closed"
-				class="px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1"
-			>
-				关闭
-			</ToggleGroup.Item>
-		</ToggleGroup.Root>
+			onchange={(v: SiteSettings['registration_mode']) => draft && (draft.registration_mode = v)}
+		/>
 	</Row>
 	<Row label="备案号" hint="显示在登录页底部，留空不显示">
 		<Input class="w-56" maxlength={64} placeholder="京ICP备00000000号" bind:value={draft.icp} />
 	</Row>
 	<Row label="访客默认权限">
-		<ToggleGroup.Root
-			type="multiple"
-			variant="outline"
-			value={perms}
-			onValueChange={(v: string[]) =>
+		<Segmented
+			label="访客默认权限"
+			options={permOptions}
+			values={perms}
+			onvalues={(v: Perm[]) =>
 				draft &&
 				(draft.guest_default_perms = {
 					speak: v.includes('speak'),
 					chat: v.includes('chat'),
 					music: v.includes('music')
 				})}
-		>
-			<ToggleGroup.Item
-				value="speak"
-				class="px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1"
-			>
-				说话
-			</ToggleGroup.Item>
-			<ToggleGroup.Item
-				value="chat"
-				class="px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1"
-			>
-				聊天
-			</ToggleGroup.Item>
-			<ToggleGroup.Item
-				value="music"
-				class="px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1"
-			>
-				点歌
-			</ToggleGroup.Item>
-		</ToggleGroup.Root>
+		/>
 	</Row>
 	<Row label="谁能点歌">
-		<ToggleGroup.Root
-			type="single"
-			variant="outline"
+		<Segmented
+			label="谁能点歌"
+			options={botModes}
 			value={draft.bot_control}
-			onValueChange={(v: string) =>
-				draft && (v === 'members' || v === 'admins') && (draft.bot_control = v)}
-		>
-			<ToggleGroup.Item
-				value="members"
-				class="px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1"
-			>
-				所有成员
-			</ToggleGroup.Item>
-			<ToggleGroup.Item
-				value="admins"
-				class="px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1"
-			>
-				仅管理员
-			</ToggleGroup.Item>
-		</ToggleGroup.Root>
+			onchange={(v: SiteSettings['bot_control']) => draft && (draft.bot_control = v)}
+		/>
 	</Row>
 
-	<h3 class="mt-5 mb-1 text-[12px] font-medium text-text-3">存储</h3>
+	<h3 class="mt-5 mb-1 text-xs font-medium text-text-3">存储</h3>
 	<Row
 		label="文字消息"
 		hint={`${num(u.messages.count)} 条 · ${size(u.messages.bytes)} · 0 天为永久`}
@@ -199,7 +161,7 @@
 			max="3650"
 			bind:value={draft.message_retention_days}
 		/>
-		<span class="w-8 text-[13px] text-text-3">天</span>
+		<span class="w-8 text-sm text-text-3">天</span>
 	</Row>
 	<Row label="聊天图片" hint={`${num(u.images.count)} 张 · ${size(u.images.bytes)} · 0 天为永久`}>
 		<Input
@@ -209,7 +171,7 @@
 			max="365"
 			bind:value={draft.image_retention_days}
 		/>
-		<span class="w-8 text-[13px] text-text-3">天</span>
+		<span class="w-8 text-sm text-text-3">天</span>
 	</Row>
 	<Row label="图片总量" hint="超出时先删最旧的">
 		<Input
@@ -219,7 +181,7 @@
 			max="51200"
 			bind:value={draft.media_quota_mb}
 		/>
-		<span class="w-8 text-[13px] text-text-3">MB</span>
+		<span class="w-8 text-sm text-text-3">MB</span>
 	</Row>
 	<Row label="单张图片" hint="浏览器上传前压缩到这个大小以内">
 		<Input
@@ -229,7 +191,7 @@
 			max="2048"
 			bind:value={draft.image_max_kb}
 		/>
-		<span class="w-8 text-[13px] text-text-3">KB</span>
+		<span class="w-8 text-sm text-text-3">KB</span>
 	</Row>
 	<Row label="临时频道" hint="成员建的频道多久后自动删除">
 		<Input
@@ -239,7 +201,7 @@
 			max="720"
 			bind:value={draft.temp_channel_hours}
 		/>
-		<span class="w-8 text-[13px] text-text-3">小时</span>
+		<span class="w-8 text-sm text-text-3">小时</span>
 	</Row>
 	<Row label="登录会话" hint={`${num(u.sessions.count)} 个 · 多久不用即过期`}>
 		<Input
@@ -249,7 +211,7 @@
 			max="365"
 			bind:value={draft.session_ttl_days}
 		/>
-		<span class="w-8 text-[13px] text-text-3">天</span>
+		<span class="w-8 text-sm text-text-3">天</span>
 	</Row>
 	<Row label="音效" hint={`${num(u.sounds.count)} 个 · ${size(u.sounds.bytes)} · 每个社区的上限`}>
 		<Input
@@ -259,20 +221,20 @@
 			max="500"
 			bind:value={draft.sound_limit}
 		/>
-		<span class="w-8 text-[13px] text-text-3">个</span>
+		<span class="w-8 text-sm text-text-3">个</span>
 	</Row>
 	<Row
 		label="数据库备份"
 		hint={`${u.backups.count} 份 · ${size(u.backups.bytes)}${u.backups.latest ? ` · 最近 ${when(u.backups.latest)}` : ''} · 0 为关闭`}
 	>
 		<Input type="number" class="w-20 text-right" min="0" max="60" bind:value={draft.backup_keep} />
-		<span class="w-8 text-[13px] text-text-3">份</span>
+		<span class="w-8 text-sm text-text-3">份</span>
 	</Row>
 
 	{#if dirty || pending}
 		<div
 			class={[
-				'sticky bottom-0 mt-3 flex items-center gap-3 rounded-card border p-3 text-[13px]',
+				'sticky bottom-0 mt-3 flex items-center gap-3 rounded-card border p-3 text-sm',
 				pending ? 'border-danger/40 bg-danger/10' : 'border-line bg-bg-2'
 			]}
 		>
@@ -300,7 +262,7 @@
 		</div>
 	{/if}
 
-	<div class="mt-4 flex items-center justify-between text-[12px] text-text-3">
+	<div class="mt-4 flex items-center justify-between text-xs text-text-3">
 		<span>
 			数据目录 {size(storage.data_bytes)}
 			{#if storage.disk_total}

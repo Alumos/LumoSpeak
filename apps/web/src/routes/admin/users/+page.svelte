@@ -29,11 +29,11 @@
 </script>
 
 <div class="mb-5 flex items-center gap-4">
-	<h1 class="flex-1 text-[18px] font-medium">用户</h1>
+	<h1 class="flex-1 text-lg font-medium">用户</h1>
 	<Input bind:value={q} placeholder="搜索名字" aria-label="搜索用户" class="h-9 w-48 bg-bg-2" />
 </div>
 
-<ul class="text-[13px]">
+<ul class="text-sm">
 	{#each shown as u (u.id)}
 		<li>
 			<button
@@ -44,7 +44,7 @@
 				}}
 			>
 				<span class="relative">
-					<Avatar name={u.display_name} src={u.avatar_url} class="size-8 text-[13px]" />
+					<Avatar name={u.display_name} src={u.avatar_url} class="size-8 text-sm" />
 					{#if u.voice}
 						<span
 							class="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-bg-1 bg-speak"
@@ -53,18 +53,18 @@
 				</span>
 				<span class="min-w-0 flex-1">
 					<span class="block truncate" class:text-text-3={!!u.disabled_at}>{u.display_name}</span>
-					<span class="block truncate text-[12px] text-text-3">@{u.username}</span>
+					<span class="block truncate text-xs text-text-3">@{u.username}</span>
 				</span>
-				{#if u.disabled_at}<span class="text-[12px] text-danger">已停用</span>{/if}
+				{#if u.disabled_at}<span class="text-xs text-danger">已停用</span>{/if}
 				<span
 					class={[
-						'w-14 text-right text-[12px]',
+						'w-14 text-right text-xs',
 						u.site_role === 'member' ? 'text-text-3' : 'text-brand'
 					]}
 				>
 					{roleName[u.site_role]}
 				</span>
-				<span class="w-28 text-right text-[12px] text-text-3 tabular-nums max-[639px]:hidden">
+				<span class="w-28 text-right text-xs text-text-3 tabular-nums max-[639px]:hidden">
 					{u.last_seen_at ? when(u.last_seen_at) : '—'}
 				</span>
 			</button>

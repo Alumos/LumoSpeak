@@ -6,19 +6,29 @@
 @custom-variant dark (&:is(.dark *));
 @custom-variant compact (&:where(.compact, .compact *));
 
-/* LumoSpeak 深色主题令牌（docs/03-ui-design.md §2.1）。浅色主题沿用同一组语义名，后续补充。 */
+/* LumoSpeak 深色主题令牌（docs/03-ui-design.md §2.1）。浅色主题沿用同一组语义名。 */
 :root {
 	color-scheme: dark;
 
 	--bg-0: #0b0c10;
 	--bg-1: #111318;
 	--bg-2: #171a21;
-	--bg-3: #1e222b;
-	--line: rgb(255 255 255 / 0.06);
-	--line-strong: rgb(255 255 255 / 0.12);
-	--text-1: #e8e9ed;
-	--text-2: #9a9da8;
-	--text-3: #6b6f7a;
+	/* 悬停、选中、胶囊底：半透明叠加，放在玻璃面上也不会成为实心色块 */
+	--bg-3: rgb(255 255 255 / 0.08);
+	--line: rgb(255 255 255 / 0.08);
+	--line-strong: rgb(255 255 255 / 0.14);
+	--text-1: #eceef2;
+	--text-2: #a3a7b3;
+	--text-3: #757a87;
+
+	/* 玻璃面：壁纸关闭时退回实心（见 data-wallpaper='off'） */
+	--glass-0: color-mix(in oklab, var(--bg-0) 55%, transparent);
+	--glass-1: color-mix(in oklab, var(--bg-1) 76%, transparent);
+	--glass-2: color-mix(in oklab, var(--bg-2) 30%, transparent);
+	--glass-pop: color-mix(in oklab, var(--bg-2) 82%, transparent);
+	--glass-blur: 22px;
+	/* 壁纸上的暗角遮罩：中间透一点，四周压暗，亮色壁纸也不发灰 */
+	--scrim: radial-gradient(130% 100% at 50% 35%, rgb(10 11 15 / 0.5), rgb(10 11 15 / 0.86));
 
 	--brand: #7f77dd;
 	--speak: #1d9e75;
@@ -31,7 +41,7 @@
 	--foreground: var(--text-1);
 	--card: var(--bg-1);
 	--card-foreground: var(--text-1);
-	--popover: var(--bg-3);
+	--popover: var(--glass-pop);
 	--popover-foreground: var(--text-1);
 	--primary: var(--brand);
 	--primary-foreground: #fff;
@@ -46,9 +56,9 @@
 	--input: var(--line-strong);
 	--ring: var(--brand);
 
-	--radius: 8px;
-	--radius-card: 12px;
-	--radius-icon: 10px;
+	--radius: 10px;
+	--radius-card: 16px;
+	--radius-icon: 12px;
 }
 
 /* 浅色主题：同一组语义名换一套值 */
@@ -58,16 +68,43 @@
 	--bg-0: #e9ebef;
 	--bg-1: #f6f7f9;
 	--bg-2: #ffffff;
-	--bg-3: #e6e8ed;
-	--line: rgb(0 0 0 / 0.07);
-	--line-strong: rgb(0 0 0 / 0.14);
+	--bg-3: rgb(0 0 0 / 0.06);
+	--line: rgb(0 0 0 / 0.08);
+	--line-strong: rgb(0 0 0 / 0.15);
 	--text-1: #17181c;
 	--text-2: #4b4f5a;
-	--text-3: #7c808b;
+	--text-3: #767b86;
+
+	--glass-1: color-mix(in oklab, var(--bg-1) 74%, transparent);
+	--glass-2: color-mix(in oklab, var(--bg-2) 45%, transparent);
+	--scrim: radial-gradient(130% 100% at 50% 35%, rgb(240 242 246 / 0.35), rgb(240 242 246 / 0.75));
+}
+
+/* 关掉壁纸：玻璃面退回实心，不再做模糊 */
+:root[data-wallpaper='off'] {
+	--glass-0: var(--bg-0);
+	--glass-1: var(--bg-1);
+	--glass-2: var(--bg-2);
+	--glass-pop: var(--bg-2);
+	--glass-blur: 0px;
 }
 
 @theme inline {
-	--font-sans: 'Inter Variable', 'HarmonyOS Sans SC', system-ui, sans-serif;
+	--font-sans: 'Inter Variable', 'HarmonyOS Sans SC', 'PingFang SC', system-ui, sans-serif;
+
+	/* 字阶（根字号 16px）：组件里只用这些名字，不写像素字号 */
+	--text-3xs: 0.6875rem;
+	--text-3xs--line-height: 1;
+	--text-2xs: 0.75rem;
+	--text-2xs--line-height: 1.35;
+	--text-xs: 0.8125rem;
+	--text-xs--line-height: 1.4;
+	--text-sm: 0.875rem;
+	--text-sm--line-height: 1.45;
+	--text-base: 0.9375rem;
+	--text-base--line-height: 1.55;
+	--text-md: 1rem;
+	--text-md--line-height: 1.5;
 
 	--color-bg-0: var(--bg-0);
 	--color-bg-1: var(--bg-1);
@@ -83,6 +120,9 @@
 	--color-warn: var(--warn);
 	--color-danger: var(--danger);
 	--color-music: var(--music);
+	--color-glass-0: var(--glass-0);
+	--color-glass-1: var(--glass-1);
+	--color-glass-2: var(--glass-2);
 
 	--color-ring: var(--ring);
 	--color-input: var(--input);
@@ -118,20 +158,48 @@
 	}
 	html {
 		@apply font-sans;
-		font-size: 14px;
+		font-size: 16px;
 	}
 	html,
 	body {
 		height: 100%;
+	}
+	/* 只给 html 上底色：body 有背景会盖住 -z-10 的壁纸层 */
+	html {
 		background: var(--bg-0);
 	}
 	body {
-		@apply text-foreground;
+		@apply text-base text-foreground;
 		-webkit-font-smoothing: antialiased;
 	}
 	:focus-visible {
 		outline-color: var(--brand);
 	}
+}
+
+/* 毛玻璃：背景色另用 bg-glass-* 指定 */
+@utility glass {
+	-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
+	backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
+}
+
+/* shadcn 弹层统一毛玻璃（不改 ui/ 目录里的上游组件） */
+@layer components {
+	[data-slot='dialog-content'],
+	[data-slot='alert-dialog-content'],
+	[data-slot='popover-content'],
+	[data-slot='dropdown-menu-content'],
+	[data-slot='dropdown-menu-sub-content'],
+	[data-slot='context-menu-content'],
+	[data-slot='context-menu-sub-content'],
+	[data-slot='select-content'] {
+		-webkit-backdrop-filter: blur(28px) saturate(1.6);
+		backdrop-filter: blur(28px) saturate(1.6);
+		box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.55);
+	}
+}
+[data-slot='dialog-overlay'] {
+	background: rgb(0 0 0 / 0.35);
 }
 
 @media (prefers-reduced-motion: reduce) {

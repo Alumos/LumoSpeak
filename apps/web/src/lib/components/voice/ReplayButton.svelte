@@ -43,11 +43,11 @@
 		<History />
 	</Popover.Trigger>
 	<Popover.Content class="w-64 p-3" side="top">
-		<label class="flex items-center justify-between text-[13px]">
+		<label class="flex items-center justify-between text-sm">
 			缓存最近 30 秒
 			<Switch checked={prefs.replay} onCheckedChange={toggle} />
 		</label>
-		<p class="mt-1 text-[12px] text-text-3">开启后其他人会看到你名字旁的红点</p>
+		<p class="mt-1 text-xs text-text-3">开启后其他人会看到你名字旁的红点</p>
 		<Button
 			class="mt-3 w-full"
 			size="sm"

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
+	import Segmented from '#lib/components/shell/Segmented.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -30,10 +30,14 @@
 
 	// 时效选项：小时数；'keep' 表示编辑时不改
 	const lifetimes = [
-		{ v: '0', label: '永久' },
-		{ v: '24', label: '1 天' },
-		{ v: '168', label: '7 天' },
-		{ v: '720', label: '30 天' }
+		{ value: '0', label: '永久' },
+		{ value: '24', label: '1 天' },
+		{ value: '168', label: '7 天' },
+		{ value: '720', label: '30 天' }
+	];
+	const qualities = [
+		{ value: 'standard', label: '标准' },
+		{ value: 'hd', label: '高清' }
 	];
 
 	let name = $state('');
@@ -96,8 +100,6 @@
 			busy = false;
 		}
 	}
-
-	const toggle = 'px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1';
 </script>
 
 <Dialog.Root bind:open>
@@ -120,28 +122,19 @@
 			<Field id="channel-name" label="名称" bind:value={name} maxlength={32} required />
 			{#if admin}
 				<div class="flex flex-col gap-1.5">
-					<Label class="text-[13px] font-normal text-text-2">保留</Label>
-					<ToggleGroup.Root
-						type="single"
-						variant="outline"
-						value={hours}
-						onValueChange={(v: string) => v && (hours = v)}
+					<Label class="text-sm font-normal text-text-2">保留</Label>
+					<Segmented
+						label="保留"
 						class="w-full"
-					>
-						{#if channel}
-							<ToggleGroup.Item value="keep" class={toggle}>不变</ToggleGroup.Item>
-						{/if}
-						{#each lifetimes as l (l.v)}
-							<ToggleGroup.Item value={l.v} class={toggle}>{l.label}</ToggleGroup.Item>
-						{/each}
-					</ToggleGroup.Root>
+						options={channel ? [{ value: 'keep', label: '不变' }, ...lifetimes] : lifetimes}
+						value={hours}
+						onchange={(v: string) => (hours = v)}
+					/>
 				</div>
 				{#if k === 'voice'}
 					<div class="grid grid-cols-2 gap-3">
 						<div class="flex flex-col gap-1.5">
-							<Label for="channel-limit" class="text-[13px] font-normal text-text-2">
-								人数上限
-							</Label>
+							<Label for="channel-limit" class="text-sm font-normal text-text-2">人数上限</Label>
 							<Input
 								id="channel-limit"
 								type="number"
@@ -152,17 +145,14 @@
 							/>
 						</div>
 						<div class="flex flex-col gap-1.5">
-							<Label class="text-[13px] font-normal text-text-2">音质</Label>
-							<ToggleGroup.Root
-								type="single"
-								variant="outline"
-								value={hd ? 'hd' : 'standard'}
-								onValueChange={(v: string) => v && (hd = v === 'hd')}
+							<Label class="text-sm font-normal text-text-2">音质</Label>
+							<Segmented
+								label="音质"
 								class="w-full"
-							>
-								<ToggleGroup.Item value="standard" class={toggle}>标准</ToggleGroup.Item>
-								<ToggleGroup.Item value="hd" class={toggle}>高清</ToggleGroup.Item>
-							</ToggleGroup.Root>
+								options={qualities}
+								value={hd ? 'hd' : 'standard'}
+								onchange={(v: string) => (hd = v === 'hd')}
+							/>
 						</div>
 					</div>
 				{/if}
@@ -183,7 +173,7 @@
 					{channel ? '保存' : '创建'}
 				</Button>
 			</div>
-			{#if error}<p class="text-[13px] text-danger" role="alert">{error}</p>{/if}
+			{#if error}<p class="text-sm text-danger" role="alert">{error}</p>{/if}
 		</form>
 	</Dialog.Content>
 </Dialog.Root>

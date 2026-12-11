@@ -49,7 +49,7 @@
 <div class="mt-2 max-h-60 overflow-y-auto">
 	{#if isURL(q)}
 		<button
-			class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-bg-3 disabled:opacity-50"
+			class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-bg-3 disabled:opacity-50"
 			disabled={busy}
 			onclick={() => void play('url', q.trim())}
 		>
@@ -58,7 +58,7 @@
 	{:else}
 		{#each items as it (it.id)}
 			<button
-				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-bg-3 disabled:opacity-50"
+				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-bg-3 disabled:opacity-50"
 				disabled={busy}
 				title={it.id}
 				onclick={() => void play('lib', it.id)}

@@ -42,7 +42,9 @@
 </script>
 
 {#if dj?.present}
-	<div class="flex h-11 items-center gap-3 border-t border-line bg-bg-1 px-4 text-[13px]">
+	<div
+		class="mx-auto mt-2 flex h-12 w-[calc(100%-1.5rem)] max-w-[880px] shrink-0 items-center gap-3 rounded-card bg-glass-1 px-3 text-sm ring-1 ring-line glass max-[639px]:mt-0 max-[639px]:w-full max-[639px]:rounded-none"
+	>
 		<Disc3
 			class="size-4 shrink-0 text-music {dj.now && !dj.paused
 				? 'animate-spin [animation-duration:3s]'
@@ -55,7 +57,7 @@
 				<span class="text-text-3">队列空了</span>
 			{/if}
 		</div>
-		<div class="flex flex-1 items-center gap-2 text-[11px] text-text-3 tabular-nums max-sm:hidden">
+		<div class="flex flex-1 items-center gap-2 text-2xs text-text-3 tabular-nums max-sm:hidden">
 			<span class="w-9 text-right">{clock(pos)}</span>
 			<button
 				class="relative h-1 flex-1 rounded-full bg-bg-3 enabled:cursor-pointer"
@@ -89,13 +91,13 @@
 			>
 				<ListMusic />
 				{#if dj.queue.length}
-					<span class="absolute top-1 right-1 text-[10px] leading-none text-music tabular-nums">
+					<span class="absolute top-1 right-1 text-3xs leading-none text-music tabular-nums">
 						{dj.queue.length}
 					</span>
 				{/if}
 			</Popover.Trigger>
 			<Popover.Content class="w-80 p-3" side="top" align="end">
-				<div class="mb-3 flex items-center gap-3 text-[13px]">
+				<div class="mb-3 flex items-center gap-3 text-sm">
 					<Volume2 class="size-4 shrink-0 text-text-3" />
 					<Slider
 						type="single"
@@ -108,7 +110,7 @@
 						aria-label="音乐音量（所有人）"
 					/>
 				</div>
-				<label class="mb-3 flex items-center justify-between text-[13px] text-text-2">
+				<label class="mb-3 flex items-center justify-between text-sm text-text-2">
 					说话时压低音乐
 					<Switch
 						checked={prefs.duck}
@@ -123,7 +125,7 @@
 					<ol class="mb-3 max-h-56 overflow-y-auto">
 						{#each dj.queue as t, i (t.id)}
 							<li
-								class="group flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] hover:bg-bg-3 {dragging ===
+								class="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-bg-3 {dragging ===
 								t.id
 									? 'opacity-40'
 									: ''}"
@@ -133,9 +135,9 @@
 								ondragover={(e) => e.preventDefault()}
 								ondrop={() => drop(i)}
 							>
-								<span class="w-4 text-right text-[11px] text-text-3 tabular-nums">{i + 1}</span>
+								<span class="w-4 text-right text-2xs text-text-3 tabular-nums">{i + 1}</span>
 								<span class="min-w-0 flex-1 truncate">{t.title}</span>
-								<span class="max-w-20 truncate text-[11px] text-text-3">{t.by}</span>
+								<span class="max-w-20 truncate text-2xs text-text-3">{t.by}</span>
 								{#if music.control}
 									<button
 										class="hidden text-text-3 group-hover:block hover:text-danger"
@@ -153,7 +155,7 @@
 				{#if music.control}
 					<MusicPicker />
 					<button
-						class="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md py-1.5 text-[12px] text-text-3 hover:bg-bg-3 hover:text-danger"
+						class="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md py-1.5 text-xs text-text-3 hover:bg-bg-3 hover:text-danger"
 						onclick={() => void run('leave')}
 					>
 						<LogOut class="size-3.5" />让 Bot 离开

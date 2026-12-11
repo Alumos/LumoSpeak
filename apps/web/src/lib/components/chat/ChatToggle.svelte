@@ -11,12 +11,12 @@
 
 <IconButton
 	label={open ? '收起聊天' : '房间聊天'}
-	class={['relative', open && 'text-text-1']}
+	class={['relative', open && 'bg-bg-3 text-text-1']}
 	disabled={!conv}
 	onclick={() => (open = !open)}
 >
 	<MessageSquare />
 	{#if unread}
-		<span class="absolute top-2 right-2 size-2 rounded-full bg-danger ring-2 ring-bg-1"></span>
+		<span class="absolute top-2 right-2 size-2 rounded-full bg-danger ring-2 ring-bg-1/60"></span>
 	{/if}
 </IconButton>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Check } from '@lucide/svelte';
-	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
+	import Segmented from '#lib/components/shell/Segmented.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import Row from './Row.svelte';
 	import {
@@ -10,6 +10,11 @@
 		type Theme
 	} from '#lib/stores/appearance.svelte.js';
 
+	const themes: { value: Theme; label: string }[] = [
+		{ value: 'dark', label: '深色' },
+		{ value: 'light', label: '浅色' }
+	];
+
 	const set = (patch: Partial<typeof appearance>) => {
 		Object.assign(appearance, patch);
 		applyAppearance(true);
@@ -17,25 +22,12 @@
 </script>
 
 <Row label="主题">
-	<ToggleGroup.Root
-		type="single"
-		variant="outline"
+	<Segmented
+		label="主题"
+		options={themes}
 		value={appearance.theme}
-		onValueChange={(v: string) => v && set({ theme: v as Theme })}
-	>
-		<ToggleGroup.Item
-			value="dark"
-			class="px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1"
-		>
-			深色
-		</ToggleGroup.Item>
-		<ToggleGroup.Item
-			value="light"
-			class="px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1"
-		>
-			浅色
-		</ToggleGroup.Item>
-	</ToggleGroup.Root>
+		onchange={(v: Theme) => set({ theme: v })}
+	/>
 </Row>
 <Row label="主色">
 	{#each ACCENTS as c (c)}
@@ -52,4 +44,7 @@
 </Row>
 <Row label="紧凑模式" hint="频道列表和聊天排得更密">
 	<Switch checked={appearance.compact} onCheckedChange={(v: boolean) => set({ compact: v })} />
+</Row>
+<Row label="房间壁纸">
+	<Switch checked={appearance.wallpaper} onCheckedChange={(v: boolean) => set({ wallpaper: v })} />
 </Row>

@@ -2,7 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import { Activity, Play, Square } from '@lucide/svelte';
 	import * as Select from '#lib/components/ui/select/index.js';
-	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
+	import Segmented from '#lib/components/shell/Segmented.svelte';
 	import { Slider } from '#lib/components/ui/slider/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { listDevices } from '#lib/audio/mic.js';
@@ -85,17 +85,15 @@
 		await voice.setSpeaker(id);
 	}
 
-	async function setDenoise(d: string) {
-		if (!d) return;
+	async function setDenoise(d: Denoise) {
 		prefs.noiseSuppression = d !== 'off';
-		if (d !== 'off') prefs.denoiseEngine = d as Exclude<Denoise, 'off'>;
+		if (d !== 'off') prefs.denoiseEngine = d;
 		savePrefs();
 		await voice.mic?.useDevice(prefs.micId || undefined, denoise());
 	}
 
-	function setMode(m: string) {
-		if (!m) return;
-		prefs.mode = m as SpeakMode;
+	function setMode(m: SpeakMode) {
+		prefs.mode = m;
 		savePrefs();
 		voice.mic?.set({ mode: prefs.mode });
 	}
@@ -179,33 +177,13 @@
 
 		<div class="flex items-center justify-between">
 			<Label>降噪</Label>
-			<ToggleGroup.Root
-				type="single"
-				variant="outline"
-				size="sm"
-				value={denoise()}
-				onValueChange={setDenoise}
-			>
-				{#each denoises as d (d.value)}
-					<ToggleGroup.Item value={d.value} class="px-3">{d.label}</ToggleGroup.Item>
-				{/each}
-			</ToggleGroup.Root>
+			<Segmented label="降噪" options={denoises} value={denoise()} onchange={setDenoise} />
 		</div>
 
 		<div class="grid gap-3">
 			<div class="flex items-center justify-between">
 				<Label>发言方式</Label>
-				<ToggleGroup.Root
-					type="single"
-					variant="outline"
-					size="sm"
-					value={prefs.mode}
-					onValueChange={setMode}
-				>
-					{#each modes as m (m.value)}
-						<ToggleGroup.Item value={m.value} class="px-3">{m.label}</ToggleGroup.Item>
-					{/each}
-				</ToggleGroup.Root>
+				<Segmented label="发言方式" options={modes} value={prefs.mode} onchange={setMode} />
 			</div>
 
 			<!-- 电平条：竖线是门限，绿色表示此刻会被发出去 -->
@@ -236,7 +214,7 @@
 				/>
 			{:else if prefs.mode === 'ptt'}
 				<button
-					class="h-9 rounded-md border border-line text-[13px] text-text-2 hover:bg-bg-3 hover:text-text-1"
+					class="h-9 rounded-md border border-line text-sm text-text-2 hover:bg-bg-3 hover:text-text-1"
 					onclick={() => (capturingKey = true)}
 				>
 					{capturingKey ? '按下新的按键…' : `按住 ${keyName} 说话`}
@@ -245,7 +223,7 @@
 		</div>
 
 		<button
-			class="flex h-9 items-center justify-center gap-2 rounded-md bg-bg-3 text-[13px] hover:bg-line-strong disabled:opacity-40"
+			class="flex h-9 items-center justify-center gap-2 rounded-md bg-bg-3 text-sm hover:bg-line-strong disabled:opacity-40"
 			disabled={!ready}
 			onclick={test}
 		>
@@ -259,7 +237,7 @@
 		</button>
 
 		{#if session.user}
-			<div class="flex items-center justify-between gap-3 text-[13px]">
+			<div class="flex items-center justify-between gap-3 text-sm">
 				<button
 					class="relative flex h-9 items-center gap-2 overflow-hidden rounded-md border border-line px-3 text-text-2 hover:bg-bg-3 hover:text-text-1 disabled:pointer-events-none"
 					disabled={echoProgress >= 0}

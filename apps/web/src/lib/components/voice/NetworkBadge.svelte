@@ -18,7 +18,7 @@
 
 <Popover.Root>
 	<Popover.Trigger
-		class="flex items-center gap-1.5 rounded px-1 text-[12px] text-text-3 tabular-nums hover:bg-bg-3 hover:text-text-1 disabled:pointer-events-none"
+		class="flex items-center gap-1.5 rounded px-1 text-xs text-text-3 tabular-nums hover:bg-bg-3 hover:text-text-1 disabled:pointer-events-none"
 		disabled={!connected}
 		aria-label="网络详情"
 	>
@@ -27,7 +27,7 @@
 		{#if voice.phase === 'reconnecting'}<span class="text-warn">重连中…</span>{/if}
 	</Popover.Trigger>
 	<Popover.Content class="w-52 p-3" align="start" side="top">
-		<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
+		<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
 			{#each rows as [k, v] (k)}
 				<dt class="text-text-3">{k}</dt>
 				<dd class="text-right tabular-nums">{v}</dd>

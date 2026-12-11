@@ -34,7 +34,7 @@
 					name={s.name}
 					src={s.icon}
 					class={[
-						'size-12 rounded-[16px] text-[18px] ring-offset-2 ring-offset-bg-0 transition-[border-radius,box-shadow] duration-150',
+						'size-12 rounded-[16px] text-lg ring-offset-2 ring-offset-bg-0 transition-[border-radius,box-shadow] duration-150',
 						current ? 'rounded-[14px] ring-2 ring-brand' : 'group-hover:rounded-[14px]'
 					].join(' ')}
 				/>
@@ -46,7 +46,7 @@
 			</span>
 			<span
 				class={[
-					'w-full truncate text-center text-[12px] leading-tight',
+					'w-full truncate text-center text-xs leading-tight',
 					current ? 'text-text-1' : 'text-text-3 group-hover:text-text-2'
 				]}
 			>

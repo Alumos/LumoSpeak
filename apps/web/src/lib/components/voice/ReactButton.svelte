@@ -16,7 +16,7 @@
 	<Popover.Content class="grid w-auto grid-cols-4 gap-0.5 p-1" side="top">
 		{#each FLOAT_EMOJIS as e (e)}
 			<button
-				class="grid size-10 place-items-center rounded text-[22px] hover:bg-bg-3"
+				class="grid size-10 place-items-center rounded text-2xl hover:bg-bg-3"
 				onclick={() => react(e)}
 			>
 				{e}

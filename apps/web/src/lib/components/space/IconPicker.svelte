@@ -38,7 +38,7 @@
 		aria-label="换一张图"
 		onclick={choose}
 	>
-		<Avatar {name} {src} class={cn('size-20 text-[30px]', className)} />
+		<Avatar {name} {src} class={cn('size-20 text-3xl', className)} />
 		<span
 			class={cn(
 				'absolute inset-0 grid place-items-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100',
@@ -49,7 +49,7 @@
 		</span>
 	</button>
 	{#if src && onClear}
-		<button type="button" class="text-[12px] text-text-3 hover:text-text-1" onclick={onClear}>
+		<button type="button" class="text-xs text-text-3 hover:text-text-1" onclick={onClear}>
 			移除图片
 		</button>
 	{/if}

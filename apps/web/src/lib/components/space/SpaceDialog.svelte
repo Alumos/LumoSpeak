@@ -128,11 +128,9 @@
 				</Button>
 			</div>
 			{#if confirmDelete}
-				<p class="text-[13px] text-text-2">
-					房间里的频道和聊天记录会一起删除，语音里的人会被断开。
-				</p>
+				<p class="text-sm text-text-2">房间里的频道和聊天记录会一起删除，语音里的人会被断开。</p>
 			{/if}
-			{#if error}<p class="text-[13px] text-danger" role="alert">{error}</p>{/if}
+			{#if error}<p class="text-sm text-danger" role="alert">{error}</p>{/if}
 		</form>
 	</Dialog.Content>
 </Dialog.Root>

@@ -38,6 +38,8 @@
 - 2026-12-10T08:10+08:00 [TOOL] 本机 pion/Chromium 都不收集回环 ICE 候选，本地 LiveKit 只听 lo0 → Bot 真连测试放 CI（bot-live 作业，livekit --dev --network host）。
 - 2026-12-10T08:25+08:00 [TOOL] sqlc v1.31.1 坑：queries/*.sql 里 `-- name:` 下方的中文注释会让生成的 SQL 按错误偏移截断（DeleteEmptyMessages 被截成 `...FR`，后一条查询被吞掉）。SQL 文件里不要写非 ASCII 注释，注释放 Go 代码里。
 - 2026-12-10T14:00+08:00 [USER] M7 改版方向（docs/07）：访客口令只挂频道、去掉独立临时房间；用户临时频道默认 1 天且后台可调；所有用户可见所有房间；房间图标和头像上传图片；独立 /admin；拖动移人；另要求优化 WebRTC 性能（已说明延迟无法 10 倍，切频道速度可以）。
+- 2026-12-12T00:30+08:00 [USER] UI 美化：字号/按钮放大；房间加随机壁纸（api.paugram.com/wallpaper/）+ 进房“一言”（v1.hitokoto.cn）+ 适当毛玻璃；登录/注册更易用有动感；分段开关要看得出选中；全局一致。
+- 2026-12-12T00:30+08:00 [CODE] 实现取舍：根字号 14→16px，像素字号全部换成命名字阶（layout.css @theme）；全站分段选择统一为 shell/Segmented（主色滑块），替代 ToggleGroup 与设置页 Tabs；壁纸每房间本次会话缓存 <img>（接口随机 302、图床无 CORS，拿不到真实地址），刷新换新；外观新增“房间壁纸”开关（关掉退回实心、无模糊）；/login 与 /register 共用 AuthPanel（登录/注册/访客口令三合一，浅路由切换）。详见 docs/03 §1、§2.2–2.4。
 
 ## [PROGRESS]
 - 2026-12-09T12:40Z [TOOL] 新增 README.md、AGENTS.md、docs/01–06（共约 900 行）；仓库仍非 git 仓库，无代码。
@@ -54,6 +56,7 @@
 - 2026-12-10T09:10+08:00 [USER] 屏幕共享原本不在用户计划内，做完后用户选择保留并提交。路线图上的其余功能（如 M5d 空间音频）开工前先问用户。
 - 2026-12-10T12:30+08:00 [USER] 部署后语音连不上，原因是用户浏览器的 WebRTC 插件限制了 UDP，不是服务器问题。用户要求登录页底部显示备案号：做成后台设置 icp。
 - 2026-12-10T12:30+08:00 [CODE] LiveKit 的 use_external_ip=true 时，即使填了 node_ip 也会被 STUN 结果覆盖；要手动指定 IP，需要同时设 use_external_ip=false。
+- 2026-12-12T00:30+08:00 [TOOL] UI 改版完成（未提交）：新增 shell/{Segmented,Backdrop,Hitokoto,AuthShell,AuthPanel}.svelte，改 layout.css 令牌与 40+ 组件；web lint/check/40 个测试/build 全绿；浏览器内验证登录三页签、壁纸、一言、舞台玻璃卡片（注入假 peers）、设置分段开关、浅色主题、后台、手机宽度。
 
 ## [DISCOVERIES]
 - 2026-12-09T12:07Z [ASSUMPTION] 浏览器失焦无法捕获全局热键 → 网页版默认语音激活，按键说话需 M6 Tauri 桌面壳。
@@ -100,6 +103,7 @@
 - 2026-12-10T20:45+08:00 [DISCOVERIES] node 仿真（say 合成语音 + 合成键盘声）：额外延迟 928 样本 = 19.3 ms；人声能量 0.0 dB；RNNoise 只把键盘声压约 6 dB，主要收益在门限：只有键盘声时误开门 99.6% → 0%；静音后擦音起音开门 29–48 ms（单用 vad≥0.5 时是 69–77 ms）；白噪声只衰减 2–12 dB（有增益下限）。
 - 2026-12-10T20:45+08:00 [TOOL] web lint/check/40 个测试全绿，build 输出 rnnoise.wasm 112 KB。浏览器面板启动 dev server 被 macOS 权限拦截（Operation not permitted）→ 未在浏览器里实测 worklet 加载 wasm 与设置页界面。已提交 b2f0266。
 - 2026-12-10T21:10+08:00 [TOOL] v0.3.0 发布：dc17c2e Prepare v0.3.0（README 降噪特性、compose.1panel 三处镜像），标签 v0.3.0，ci 与 release 成功，GHCR 两个镜像均有 v0.3.0，GitHub Release 附 compose.1panel.yaml（中文说明含启用位置）。待 VPS 上实测降噪听感、起音、浏览器加载 wasm。
+- 2026-12-12T00:30+08:00 [TOOL] body 自带背景色会盖住 -z-10 的 fixed 壁纸层（负 z-index 画在块级背景之前）→ 底色只放 html。浏览器面板 preview_start 仍因 macOS 权限无法在 Documents 下启动进程，改为 Bash 后台起 bin/lumo、vite、livekit 后用面板打开 localhost；本地进语音仍停在“连接中”（回环 ICE），舞台用 `import('/src/lib/rtc/session.svelte.ts')` 注入假 peers 验证。SvelteKit 3 的 replaceState 返回 Promise，需 void。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。

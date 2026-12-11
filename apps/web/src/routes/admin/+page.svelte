@@ -95,48 +95,46 @@
 		'grid size-7 place-items-center rounded text-text-3 hover:bg-bg-3 hover:text-text-1 [&_svg]:size-3.5';
 </script>
 
-<h1 class="mb-5 text-[18px] font-medium">概览</h1>
+<h1 class="mb-5 text-lg font-medium">概览</h1>
 
 {#if diskLow}
 	<p
-		class="mb-5 flex items-center gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-[13px] text-warn"
+		class="mb-5 flex items-center gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-sm text-warn"
 	>
 		<TriangleAlert class="size-4" />服务器磁盘剩余不到 10%
 	</p>
 {/if}
 
 <section class="mb-8">
-	<h2 class="mb-2 text-[13px] text-text-3">语音中 · {online.length} 人</h2>
+	<h2 class="mb-2 text-sm text-text-3">语音中 · {online.length} 人</h2>
 	{#if groups.length}
 		<div class="flex flex-col gap-3">
 			{#each groups as g (g.where)}
 				<div class="rounded-card border border-line bg-bg-2">
-					<div
-						class="flex items-center gap-2 border-b border-line px-3 py-2 text-[13px] text-text-2"
-					>
+					<div class="flex items-center gap-2 border-b border-line px-3 py-2 text-sm text-text-2">
 						<Volume2 class="size-3.5 text-text-3" />{g.where}
 					</div>
-					<ul class="p-1.5 text-[13px]">
+					<ul class="p-1.5 text-sm">
 						{#each g.list as o (o.identity)}
 							<li class="flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-bg-3">
-								<Avatar name={o.name} src={o.avatar} class="size-7 text-[12px]" />
+								<Avatar name={o.name} src={o.avatar} class="size-7 text-xs" />
 								<span class="min-w-0 flex-1">
 									<span class="flex items-center gap-1.5 truncate">
 										{o.name}
-										{#if o.kind === 'guest'}<span class="text-[11px] text-text-3">访客</span>{/if}
+										{#if o.kind === 'guest'}<span class="text-2xs text-text-3">访客</span>{/if}
 									</span>
-									<span class="block truncate text-[12px] text-text-3">
+									<span class="block truncate text-xs text-text-3">
 										{[duration(now - o.since), o.stats?.ip, o.stats && device(o.stats.ua)]
 											.filter(Boolean)
 											.join(' · ')}
 									</span>
 								</span>
 								{#if o.stats}
-									<span class="w-28 text-right text-[12px] tabular-nums max-[639px]:hidden">
+									<span class="w-28 text-right text-xs tabular-nums max-[639px]:hidden">
 										<span class={rttClass(o.stats.rtt)}>{o.stats.rtt ?? '—'} ms</span>
 										<span class="text-text-3">· {o.stats.loss}%</span>
 									</span>
-									<span class="w-10 text-[12px] text-text-3 max-[639px]:hidden">
+									<span class="w-10 text-xs text-text-3 max-[639px]:hidden">
 										{o.stats.transport}
 									</span>
 								{:else}
@@ -149,7 +147,7 @@
 										</DropdownMenu.Trigger>
 										<DropdownMenu.Content align="end" class="max-h-80 w-56 overflow-y-auto">
 											{#each targets as t (t.space.id)}
-												<DropdownMenu.Label class="text-[12px] text-text-3">
+												<DropdownMenu.Label class="text-xs text-text-3">
 													{t.space.name}
 												</DropdownMenu.Label>
 												{#each t.channels as c (c.id)}
@@ -169,7 +167,7 @@
 									aria-label="移出语音"
 									onclick={() => kick(o)}
 								>
-									{#if confirmKick === o.identity}<span class="text-[12px]">
+									{#if confirmKick === o.identity}<span class="text-xs">
 											再点一次
 										</span>{:else}<UserX />{/if}
 								</button>
@@ -180,14 +178,14 @@
 			{/each}
 		</div>
 	{:else}
-		<p class="text-[13px] text-text-3">现在没人在语音里</p>
+		<p class="text-sm text-text-3">现在没人在语音里</p>
 	{/if}
 </section>
 
 {#if storage}
 	<section>
-		<h2 class="mb-2 text-[13px] text-text-3">存储</h2>
-		<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-[13px]">
+		<h2 class="mb-2 text-sm text-text-3">存储</h2>
+		<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
 			<dt class="text-text-2">用户</dt>
 			<dd>{users}</dd>
 			<dt class="text-text-2">数据目录</dt>

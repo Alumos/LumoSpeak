@@ -5,7 +5,7 @@
 <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
 	{#each floaters as f (f.id)}
 		<span
-			class="floater absolute bottom-4 text-[32px]"
+			class="floater absolute bottom-4 text-4xl"
 			style:left="{f.x * 100}%"
 			style:--sway="{f.sway * 40}px"
 			onanimationend={() => done(f.id)}

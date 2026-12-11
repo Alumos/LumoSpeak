@@ -67,7 +67,7 @@
 				required
 			/>
 			<Button type="submit" class="h-10" disabled={busy}>注册，留在房间里</Button>
-			{#if error}<p class="text-[13px] text-danger" role="alert">{error}</p>{/if}
+			{#if error}<p class="text-sm text-danger" role="alert">{error}</p>{/if}
 		</form>
 	</Dialog.Content>
 </Dialog.Root>

@@ -36,10 +36,10 @@
 	}
 </script>
 
-<h1 class="mb-5 text-[18px] font-medium">访客口令</h1>
+<h1 class="mb-5 text-lg font-medium">访客口令</h1>
 
 {#if codes.length}
-	<ul class="text-[13px]">
+	<ul class="text-sm">
 		{#each codes as c (c.code)}
 			<li class="flex items-center gap-4 border-b border-line py-2.5 last:border-b-0">
 				<span class="w-24 font-mono tracking-wider">{formatCode(c.code)}</span>
@@ -48,11 +48,11 @@
 						{c.space_name ? `${c.space_name} / ${c.channel_name}` : c.title}
 						{#if c.needs_password}<Lock class="size-3 text-text-3" />{/if}
 					</span>
-					<span class="block text-[12px] text-text-3">
+					<span class="block text-xs text-text-3">
 						{c.creator_name || '—'} 生成 · 剩 {remaining(c.expires_at, now)}
 					</span>
 				</span>
-				<span class={['w-16 text-right text-[12px]', c.guests ? 'text-speak' : 'text-text-3']}>
+				<span class={['w-16 text-right text-xs', c.guests ? 'text-speak' : 'text-text-3']}>
 					{c.guests} 位访客
 				</span>
 				<Button
@@ -67,5 +67,5 @@
 		{/each}
 	</ul>
 {:else}
-	<p class="text-[13px] text-text-3">没有有效的访客口令。在语音频道上点“邀请访客”生成。</p>
+	<p class="text-sm text-text-3">没有有效的访客口令。在语音频道上点“邀请访客”生成。</p>
 {/if}

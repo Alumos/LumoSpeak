@@ -2,7 +2,7 @@
 	import { LogOut, Volume2, Hash } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
+	import Segmented from '#lib/components/shell/Segmented.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import IconPicker from '#lib/components/space/IconPicker.svelte';
@@ -110,8 +110,7 @@
 		}
 	}
 
-	const toggle = 'px-3 data-[state=on]:bg-brand/20 data-[state=on]:text-text-1';
-	const h = 'mb-1.5 text-[12px] text-text-3';
+	const h = 'mb-1.5 text-xs text-text-3';
 </script>
 
 <Dialog.Root bind:open>
@@ -123,7 +122,7 @@
 					<IconPicker
 						name={u.display_name}
 						src={u.avatar_url}
-						class="size-16 text-[24px]"
+						class="size-16 text-2xl"
 						onPick={(b: Blob) => void avatar(b)}
 						onClear={() => void avatar(null)}
 					/>
@@ -147,7 +146,7 @@
 							<Button type="submit" variant="outline" class="h-9">保存</Button>
 						{/if}
 					</form>
-					<p class="mt-1.5 text-[13px] text-text-3">
+					<p class="mt-1.5 text-sm text-text-3">
 						@{u.username} · 注册于 {when(u.created_at)}
 						{#if u.disabled_at}<span class="text-danger"> · 已停用</span>{/if}
 					</p>
@@ -155,27 +154,25 @@
 			</div>
 
 			{#if u.voice}
-				<p class="flex items-center gap-2 text-[13px] text-speak">
+				<p class="flex items-center gap-2 text-sm text-speak">
 					<Volume2 class="size-4" />正在 {u.voice.space_name} / {u.voice.channel_name}
 				</p>
 			{/if}
 
 			<section class="flex flex-wrap items-center gap-3">
-				<ToggleGroup.Root
-					type="single"
-					variant="outline"
+				<Segmented
+					label="站点角色"
+					options={u.site_role === 'owner'
+						? [{ value: 'owner', label: '站长' }]
+						: [
+								{ value: 'admin', label: '管理员' },
+								{ value: 'member', label: '成员' }
+							]}
 					value={u.site_role}
 					disabled={lockRole || me.site_role !== 'owner'}
-					onValueChange={(v: string) =>
-						v && v !== u?.site_role && void patch({ site_role: v }, `已设为${roleName[v]}`)}
-				>
-					{#if u.site_role === 'owner'}
-						<ToggleGroup.Item value="owner" class={toggle}>站长</ToggleGroup.Item>
-					{:else}
-						<ToggleGroup.Item value="admin" class={toggle}>管理员</ToggleGroup.Item>
-						<ToggleGroup.Item value="member" class={toggle}>成员</ToggleGroup.Item>
-					{/if}
-				</ToggleGroup.Root>
+					onchange={(v: string) =>
+						v !== u?.site_role && void patch({ site_role: v }, `已设为${roleName[v]}`)}
+				/>
 				{#if manage && !lockRole}
 					<Button
 						variant="ghost"
@@ -199,7 +196,7 @@
 			</section>
 
 			{#if confirmDelete}
-				<p class="text-[13px] text-text-2">
+				<p class="text-sm text-text-2">
 					他会立刻下线并断开语音，账号删除后不能恢复；他发过的消息保留。
 				</p>
 			{/if}
@@ -223,7 +220,7 @@
 			<section>
 				<h3 class={h}>登录设备</h3>
 				{#if u.sessions.length}
-					<ul class="text-[13px]">
+					<ul class="text-sm">
 						{#each u.sessions as s (s.id)}
 							<li class="flex items-center gap-3 border-b border-line py-1.5 last:border-b-0">
 								<span class="min-w-0 flex-1 truncate">{device(s.ua)}</span>
@@ -242,14 +239,14 @@
 						{/each}
 					</ul>
 				{:else}
-					<p class="text-[13px] text-text-3">没有登录中的设备</p>
+					<p class="text-sm text-text-3">没有登录中的设备</p>
 				{/if}
 			</section>
 
 			{#if u.channels.length}
 				<section>
 					<h3 class={h}>建过的频道</h3>
-					<ul class="text-[13px]">
+					<ul class="text-sm">
 						{#each u.channels as c (c.id)}
 							<li class="flex items-center gap-2 border-b border-line py-1.5 last:border-b-0">
 								{#if c.kind === 'voice'}<Volume2 class="size-3.5 text-text-3" />{:else}<Hash

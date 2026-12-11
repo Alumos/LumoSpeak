@@ -56,15 +56,15 @@
 	]);
 
 	const row =
-		'flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-text-2 hover:bg-bg-3 hover:text-text-1 data-[here]:bg-bg-3 data-[here]:text-text-1 compact:h-7';
+		'flex h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-text-2 transition-colors hover:bg-bg-3 hover:text-text-1 data-[here]:bg-brand/20 data-[here]:text-text-1 compact:h-7';
 	const tool =
-		'grid size-6 place-items-center rounded text-text-3 hover:bg-bg-2 hover:text-text-1 [&_svg]:size-3.5';
+		'grid size-7 place-items-center rounded-md text-text-3 hover:bg-bg-3 hover:text-text-1 [&_svg]:size-4';
 </script>
 
 {#snippet tail(ch: Channel, count = '')}
 	<span
 		class={[
-			'flex shrink-0 items-center gap-1 text-[12px] text-text-3 tabular-nums',
+			'flex shrink-0 items-center gap-1 text-xs text-text-3 tabular-nums',
 			hasTools(ch) &&
 				'group-focus-within/row:invisible group-hover/row:invisible [@media(hover:none)]:invisible'
 		]}
@@ -93,7 +93,7 @@
 <div class="flex flex-col gap-4">
 	{#each groups as g (g.kind)}
 		<section>
-			<header class="flex h-7 items-center pr-1 pl-2 text-[12px] text-text-3">
+			<header class="flex h-7 items-center pr-1 pl-2 text-xs text-text-3">
 				<h2 class="flex-1">{g.title}</h2>
 				{#if onCreate}
 					<button
@@ -170,7 +170,7 @@
 											enabled={here && m.identity !== voice.selfId}
 										>
 											<li
-												class="flex h-7 items-center gap-2 pr-2 pl-8 text-[13px] text-text-2 compact:h-6"
+												class="flex h-7 items-center gap-2 pr-2 pl-8 text-sm text-text-2 compact:h-6"
 												class:cursor-grab={!!onMove && m.kind === 'user'}
 												draggable={!!onMove && m.kind === 'user'}
 												ondragstart={(e) => e.dataTransfer?.setData(DRAG_MEMBER, m.identity)}
@@ -181,7 +181,7 @@
 														here ? voice.levelOf(m.identity, m.identity === voice.selfId) : 0
 													)}
 												>
-													<Avatar name={m.name} src={m.avatar} class="size-5 text-[10px]" />
+													<Avatar name={m.name} src={m.avatar} class="size-5 text-3xs" />
 												</span>
 												<span class="flex-1 truncate">{m.name}</span>
 												{#if here && mutedIn(m.identity)}

@@ -8,6 +8,8 @@
 	import AuthCard from '#lib/components/shell/AuthCard.svelte';
 	import Field from '#lib/components/shell/Field.svelte';
 	import IconButton from '#lib/components/shell/IconButton.svelte';
+	import Backdrop from '#lib/components/shell/Backdrop.svelte';
+	import Hitokoto from '#lib/components/shell/Hitokoto.svelte';
 	import ControlBar from '#lib/components/voice/ControlBar.svelte';
 	import ChatToggle from '#lib/components/chat/ChatToggle.svelte';
 	import RoomChat from '#lib/components/chat/RoomChat.svelte';
@@ -118,15 +120,26 @@
 	const canKick = (p: Peer) => mode === 'member' && (p.kind === 'guest' || !!info?.can_manage);
 </script>
 
+<Backdrop key={`code:${code}`} live={!info || mode === 'form' || missing} />
+
 {#if missing}
-	<main class="grid h-full place-items-center bg-bg-0 p-4 text-center">
-		<div class="flex flex-col items-center gap-4">
-			<p class="text-text-2">房间不存在或已经关闭</p>
-			<a href={resolve('/')} class="text-[13px] text-text-3 hover:text-text-1">回到首页</a>
+	<main class="grid h-full place-items-center p-4 text-center">
+		<div
+			class="flex flex-col items-center gap-4 rounded-card bg-glass-1 px-8 py-6 ring-1 ring-line glass"
+		>
+			<p class="text-md text-text-1">房间不存在或已经关闭</p>
+			<a href={resolve('/')} class="text-sm text-text-3 hover:text-text-1">回到首页</a>
 		</div>
 	</main>
 {:else if info && mode === 'form'}
-	<AuthCard title={info.title} action="进入房间" submit={joinAsGuest} {busy} {error}>
+	<AuthCard
+		title={info.title}
+		action="进入房间"
+		submit={joinAsGuest}
+		{busy}
+		{error}
+		backdrop={false}
+	>
 		{#if info.needs_password}
 			<Field
 				id="room-password"
@@ -140,20 +153,22 @@
 		<Field id="nickname" label="昵称" bind:value={nickname} maxlength={24} required />
 	</AuthCard>
 {:else if info}
-	<div class="flex h-full flex-col bg-bg-0">
-		<header class="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-bg-1 px-3">
+	<div class="flex h-full flex-col">
+		<header
+			class="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-glass-1 px-3 glass"
+		>
 			{#if mode === 'member'}
 				<IconButton
 					label="回到社区"
-					class="size-8 [&_svg]:size-4"
+					class="size-9 [&_svg]:size-[18px]"
 					onclick={() => goto(resolve('/'))}
 				>
 					<ArrowLeft />
 				</IconButton>
 			{/if}
-			<span class="truncate font-medium">{info.title}</span>
+			<span class="truncate text-md font-medium">{info.title}</span>
 			<button
-				class="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-mono text-[13px] text-text-3 hover:bg-bg-3 hover:text-text-1"
+				class="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-mono text-sm text-text-3 hover:bg-bg-3 hover:text-text-1"
 				aria-label="复制房间链接"
 				onclick={copyLink}
 			>
@@ -168,7 +183,7 @@
 			{#if info.can_manage}
 				<IconButton
 					label={info.kind === 'temp' ? '关闭房间' : '作废访客链接'}
-					class="size-8 hover:text-danger [&_svg]:size-4"
+					class="size-9 hover:text-danger [&_svg]:size-[18px]"
 					onclick={close}
 				>
 					<X />
@@ -176,10 +191,15 @@
 			{/if}
 		</header>
 
-		<main class="flex min-h-0 flex-1 flex-col bg-bg-2">
+		<main class="flex min-h-0 flex-1 flex-col bg-glass-2">
 			<section class="relative flex min-h-0 flex-1">
 				{#if inRoom}
-					<div class="min-w-0 flex-1"><Stage {canKick} /></div>
+					<div class="flex min-w-0 flex-1 flex-col">
+						<div class="flex shrink-0 justify-center px-4 pt-5">
+							<Hitokoto key={code} />
+						</div>
+						<div class="min-h-0 flex-1"><Stage {canKick} /></div>
+					</div>
 					<RoomChat
 						bind:open={chatOpen}
 						{selfId}
@@ -189,14 +209,19 @@
 						canChat={mode !== 'guest' || !!guest?.perms.chat}
 					/>
 				{:else}
-					<div class="grid flex-1 place-items-center overflow-y-auto">
-						<div class="flex w-full max-w-[420px] flex-col">
+					<div class="flex flex-1 flex-col items-center justify-center gap-6 overflow-y-auto p-4">
+						<Hitokoto key={code} />
+						<div
+							class="flex w-full max-w-[460px] flex-col rounded-card bg-glass-1 pb-6 ring-1 ring-line glass"
+						>
 							<DeviceCheck />
-							{#if !inRoom}
-								<Button class="mx-6 h-10" disabled={voice.phase === 'connecting'} onclick={enter}>
-									{voice.phase === 'connecting' ? '正在进入…' : '进入语音'}
-								</Button>
-							{/if}
+							<Button
+								class="mx-6 h-11 text-md"
+								disabled={voice.phase === 'connecting'}
+								onclick={enter}
+							>
+								{voice.phase === 'connecting' ? '正在进入…' : '进入语音'}
+							</Button>
 						</div>
 					</div>
 				{/if}
