@@ -40,6 +40,9 @@
 - 2026-12-10T14:00+08:00 [USER] M7 改版方向（docs/07）：访客口令只挂频道、去掉独立临时房间；用户临时频道默认 1 天且后台可调；所有用户可见所有房间；房间图标和头像上传图片；独立 /admin；拖动移人；另要求优化 WebRTC 性能（已说明延迟无法 10 倍，切频道速度可以）。
 - 2026-12-12T00:30+08:00 [USER] UI 美化：字号/按钮放大；房间加随机壁纸（api.paugram.com/wallpaper/）+ 进房“一言”（v1.hitokoto.cn）+ 适当毛玻璃；登录/注册更易用有动感；分段开关要看得出选中；全局一致。
 - 2026-12-12T00:30+08:00 [CODE] 实现取舍：根字号 14→16px，像素字号全部换成命名字阶（layout.css @theme）；全站分段选择统一为 shell/Segmented（主色滑块），替代 ToggleGroup 与设置页 Tabs；壁纸每房间本次会话缓存 <img>（接口随机 302、图床无 CORS，拿不到真实地址），刷新换新；外观新增“房间壁纸”开关（关掉退回实心、无模糊）；/login 与 /register 共用 AuthPanel（登录/注册/访客口令三合一，浅路由切换）。详见 docs/03 §1、§2.2–2.4。
+- 2026-12-12T00:46+08:00 [USER] 音乐 Bot 接入网易云：参考 teamspeak-music-bot；账号 Cookie 要做成扫码获取；要优雅的音乐控制 UI（方便召唤 / 关闭 Bot，完整的媒体操控）。改动先不提交。
+- 2026-12-12T00:46+08:00 [CODE] 网易云实现取舍：不加 Node 容器，在 Go 里移植 NeteaseCloudMusicApi 4.34.1（MIT）的 weapi/eapi 加密与 4 类接口 + teamspeak-music-bot（MIT）的映射、报错分类、链接解析、Cookie 整理（services/bot/internal/ncm，THIRD_PARTY_NOTICES.md）。队列只存歌曲 ID，轮到时才取地址（约 20 分钟过期）；点歌时先查能否播放，播不了直接 422 中文原因；歌单查前 100 首；音质 exhigh 起逐级降级；没登录的会员歌（只有试听）直接拒绝。扫码登录只给站长 / 管理员（/admin/music），确认后由 lumo-server 写 data/netease-cookie.txt（0600），Bot 数据目录只读、启动时降权前读取。不伪造国内 IP。
+- 2026-12-12T00:46+08:00 [CODE] 新增 Bot 指令 prev / mode(off|all|one) / shuffle / clear / play{next}；状态加 mode、can_prev、notice（播放中失败提示全房间、自动跳过）。前端：MusicPanel（控制条“音乐”按钮弹出，迷你播放条点开同一个）、NowPlaying、QueueList、MusicPicker（网易云 / 曲库）、Cover；依赖 uqr 0.1.3 画二维码。
 
 ## [PROGRESS]
 - 2026-12-09T12:40Z [TOOL] 新增 README.md、AGENTS.md、docs/01–06（共约 900 行）；仓库仍非 git 仓库，无代码。
@@ -104,6 +107,7 @@
 - 2026-12-10T20:45+08:00 [TOOL] web lint/check/40 个测试全绿，build 输出 rnnoise.wasm 112 KB。浏览器面板启动 dev server 被 macOS 权限拦截（Operation not permitted）→ 未在浏览器里实测 worklet 加载 wasm 与设置页界面。已提交 b2f0266。
 - 2026-12-10T21:10+08:00 [TOOL] v0.3.0 发布：dc17c2e Prepare v0.3.0（README 降噪特性、compose.1panel 三处镜像），标签 v0.3.0，ci 与 release 成功，GHCR 两个镜像均有 v0.3.0，GitHub Release 附 compose.1panel.yaml（中文说明含启用位置）。待 VPS 上实测降噪听感、起音、浏览器加载 wasm。
 - 2026-12-12T00:30+08:00 [TOOL] body 自带背景色会盖住 -z-10 的 fixed 壁纸层（负 z-index 画在块级背景之前）→ 底色只放 html。浏览器面板 preview_start 仍因 macOS 权限无法在 Documents 下启动进程，改为 Bash 后台起 bin/lumo、vite、livekit 后用面板打开 localhost；本地进语音仍停在“连接中”（回环 ICE），舞台用 `import('/src/lib/rtc/session.svelte.ts')` 注入假 peers 验证。SvelteKit 3 的 replaceState 返回 Promise，需 void。
+- 2026-12-12T00:46+08:00 [TOOL] 网易云实测（本机，只读）：匿名 cloudsearch / song url v1 / v6 playlist / qrcode unikey 均正常；“周杰伦”前 20 首 3 首可播、17 首判为 vip_required；地址在 m701/m801.music.126.net；经 publicOnly 下载 + ffmpeg 转码读出 Opus 正常。register/anonimous（weapi）返回 code 400，匿名令牌拿不到但不影响上述接口 → 已删掉匿名注册。手动复测：LUMO_NCM_LIVE=1 go test -run 'TestLive' ./internal/ncm/ ./internal/dj/。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。
@@ -112,3 +116,4 @@
 - 2026-12-09T13:42Z [TOOL] 首次 CI 全绿（web/go/image）；release 推送 ghcr.io/alumos/lumospeak:latest 与 sha-188d907（amd64+arm64 manifest list）。M0 剩余验收：VPS 上 docker compose up -d、CDN 回源。
 - 2026-12-09T14:12Z [TOOL] M1 代码完成、全部检查通过；未验证：浏览器内两人同房实际通话（被麦克风权限框中断，等用户处理）、两城市 30 分钟验收。
 - 2026-12-09T14:45Z [TOOL] M2 代码完成、全部检查通过；未验证：浏览器内成员房间页/关闭房间/登录页卡片（被权限框中断）、VPS 上 ≤20 秒进房验收。
+- 2026-12-12T00:46+08:00 [TOOL] 网易云点歌 + 音乐面板完成（未提交）：make check 全绿（42 个前端测试；bot ncm/dj、server TestM4Bot 扩展）。浏览器验证：后台扫码页生成二维码并轮询、迷你播放条、完整面板、真实网易云搜索、VIP 报错、粘贴歌单分享文案（本机 Bot 进房因回环 ICE 超时，前端得到“Bot 没能进入房间”且不卡住）、手机宽度。未验证：真实扫码登录与会员歌播放、Bot 在 LiveKit 房间里实际出声（需 VPS / CI bot-live）。

@@ -33,7 +33,7 @@
 | --- | --- | --- |
 | **LiveKit** | WebRTC 信令、SFU 转发、拥塞控制、TURN、说话者检测 | 账号、权限判定、持久化 |
 | **lumo-server** | 唯一 HTTP 入口：托管前端、HTTP/HTTPS 同端口识别、TLS（自签名或回源证书）、转发 `/rtc` 信令；注册登录、会话、社区/频道、访客房间、签发 LiveKit 令牌、文字聊天、在线状态推送、音效板文件、Bot 指令转发 | 转发任何音视频 |
-| **lumo-bot** | 以 `bot:dj` 身份进入房间，解码音源并发布立体声 Opus 轨道，维护播放队列 | 混音（客户端各自处理音量和闪避） |
+| **lumo-bot** | 以 `bot:dj` 身份进入房间，解码音源并发布立体声 Opus 轨道，维护播放队列；音源为本地曲库、直链和网易云（直接调用网易云接口：搜索、取播放地址、歌单、扫码登录） | 混音（客户端各自处理音量和闪避）；保存网易云登录信息（由 lumo-server 写入数据目录） |
 | **web** | 全部界面、设备管理、音频处理（降噪、语音激活、音量、闪避）、音效板本地播放、30 秒回放 | — |
 
 ## 4. 技术选型与理由
@@ -116,7 +116,7 @@ LumoSpeak/
 │  └─ internal/{auth,bootstrap,config,httpx,lk,ratelimit,store,webui,…}/
 ├─ services/bot/             Go 音乐机器人（M4）
 │  ├─ cmd/lumo-bot/
-│  └─ internal/{player,source,queue}/
+│  └─ internal/{dj,ncm}/      dj：房间、队列、推流；ncm：网易云客户端
 ├─ deploy/
 │  ├─ compose.yaml
 │  ├─ compose.dev.yaml

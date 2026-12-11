@@ -22,11 +22,15 @@ export const DJ_IDENTITY = 'bot:dj';
 
 export interface DjTrack {
 	id: string;
-	kind: 'lib' | 'url';
+	kind: 'lib' | 'url' | 'ncm';
 	title: string;
+	artist?: string;
+	cover?: string;
 	by: string;
 	dur_ms: number; // 0 = 未知
 }
+
+export type DjMode = 'off' | 'all' | 'one';
 
 /** 音乐 Bot 的播放状态，来自 bot:dj 参与者的 attributes（lumo.dj）。 */
 export interface DjState {
@@ -35,6 +39,10 @@ export interface DjState {
 	queue: DjTrack[];
 	paused: boolean;
 	volume: number;
+	mode?: DjMode;
+	can_prev?: boolean;
+	/** 播放失败之类要提示所有人的消息，按 id 去重 */
+	notice?: { id: string; text: string };
 	at: number; // 收到这份状态时的 performance.now()，用来推算播放位置
 }
 

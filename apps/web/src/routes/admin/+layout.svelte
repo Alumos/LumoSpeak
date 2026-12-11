@@ -1,6 +1,7 @@
 <script lang="ts">
 	import {
 		ArrowLeft,
+		Disc3,
 		Gauge,
 		KeyRound,
 		LayoutGrid,
@@ -20,6 +21,7 @@
 		{ href: '/admin/users', label: '用户', icon: Users },
 		{ href: '/admin/rooms', label: '房间与频道', icon: LayoutGrid },
 		{ href: '/admin/codes', label: '访客口令', icon: KeyRound },
+		{ href: '/admin/music', label: '音乐', icon: Disc3 },
 		{ href: '/admin/settings', label: '站点设置', icon: SlidersHorizontal },
 		{ href: '/admin/log', label: '操作记录', icon: ScrollText }
 	] as const;

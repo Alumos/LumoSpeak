@@ -30,7 +30,7 @@ LumoSpeak is a small, self-hosted voice platform for gaming groups and friends. 
 - **CDN-friendly** — put any CDN in front of `7881/tcp`; voice keeps flowing directly over UDP, so call quality is unaffected.
 - **Guests without accounts** *(M2)* — create a code (optionally with a password) or a link for a voice channel, and friends are talking in under 20 seconds.
 - **Admin console** *(M7)* — `/admin` manages users, rooms and channels, guest codes and site settings; see who is in voice with latency and IP, remove them or drag them to another channel.
-- **Fun stuff** *(M4)* — soundboard, a music bot with auto-ducking, floating reactions.
+- **Fun stuff** *(M4)* — soundboard, a music bot (NetEase Cloud Music search / links / playlists with QR login, local library, direct URLs) with auto-ducking, floating reactions.
 - **Bounded storage** — every kind of growing data has a retention period or cap, adjustable from the admin panel, so the data directory doesn't grow forever.
 - **Small footprint** — SQLite, no Redis, no Postgres; a ~15 MB distroless image for amd64 and arm64.
 

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"lumospeak/bot/internal/dj"
+	"lumospeak/bot/internal/ncm"
 )
 
 func env(k, def string) string {
@@ -49,6 +50,17 @@ func run(addr string) error {
 	if err != nil {
 		return fmt.Errorf("load LiveKit keys: %w", err)
 	}
+	// 网易云：账号 Cookie 由 lumo-server 扫码登录后写入数据目录（0600），要在降权前读
+	var music *ncm.Client
+	if env("NETEASE", "on") != "off" {
+		music = &ncm.Client{HTTP: dj.PublicClient(10 * time.Second), Quality: env("NETEASE_QUALITY", "exhigh")}
+		cookieFile := env("NETEASE_COOKIE_FILE", filepath.Join(env("LUMO_DATA", "/data"), "netease-cookie.txt"))
+		if b, err := os.ReadFile(cookieFile); err == nil {
+			music.SetCookie(string(b))
+		} else if !errors.Is(err, os.ErrNotExist) {
+			slog.Warn("read netease cookie", "err", err)
+		}
+	}
 	if err := dropPrivileges(); err != nil {
 		return fmt.Errorf("drop privileges: %w", err)
 	}
@@ -58,6 +70,7 @@ func run(addr string) error {
 		FFmpeg:     env("FFMPEG", "ffmpeg"),
 		FFprobe:    env("FFPROBE", "ffprobe"),
 		Library:    &dj.Library{Dir: env("MUSIC_DIR", "/music")},
+		NCM:        music,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -71,7 +84,8 @@ func run(addr string) error {
 		defer cancel()
 		_ = srv.Shutdown(sctx)
 	}()
-	slog.Info("lumo-bot listening", "addr", addr, "livekit", m.LiveKitURL, "music", m.Library.Dir)
+	slog.Info("lumo-bot listening", "addr", addr, "livekit", m.LiveKitURL, "music", m.Library.Dir,
+		"netease", music != nil, "netease_login", music != nil && music.LoggedIn())
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

@@ -94,14 +94,27 @@ func encodeArgs(startMs int64, input string) []string {
 		"-f", "ogg", "-page_duration", "20000", "pipe:1")
 }
 
-// Open 启动 ffmpeg。本地文件直接读；直链由我们自己下载后经 stdin 交给 ffmpeg，
+// Input 是一路音源：本地文件或远程地址，二选一。
+type Input struct {
+	File string
+	URL  string
+}
+
+// PublicClient 返回一个只连公网地址的 HTTP 客户端（网易云接口用），timeout 是整次请求的上限。
+func PublicClient(timeout time.Duration) *http.Client {
+	c := *httpClient
+	c.Timeout = timeout
+	return &c
+}
+
+// Open 启动 ffmpeg。本地文件直接读；远程地址由我们自己下载后经 stdin 交给 ffmpeg，
 // 这样连接受 publicOnly 限制，ffmpeg 也不会去打开别的协议。
-func Open(ctx context.Context, ffmpeg string, t Track, file string, startMs int64) (*Stream, error) {
+func Open(ctx context.Context, ffmpeg string, in Input, startMs int64) (*Stream, error) {
 	s := &Stream{}
-	input := file
+	input := in.File
 	var body io.ReadCloser
-	if t.Kind == KindURL {
-		req, err := http.NewRequestWithContext(ctx, "GET", t.Ref, nil)
+	if in.URL != "" {
+		req, err := http.NewRequestWithContext(ctx, "GET", in.URL, nil)
 		if err != nil {
 			return nil, err
 		}

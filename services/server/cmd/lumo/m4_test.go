@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -188,8 +189,24 @@ func (b *fakeBot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	json.Unmarshal(raw, &b.last.Body)
 	b.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
-	if strings.HasPrefix(r.URL.Path, "/library") {
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/library"):
 		w.Write([]byte(`[{"id":"a/b.mp3","title":"b"}]`))
+		return
+	case r.URL.Path == "/netease/search":
+		w.Write([]byte(`[{"id":"186016","title":"晴天","artist":"周杰伦","dur_ms":269000}]`))
+		return
+	case r.URL.Path == "/netease/account":
+		w.Write([]byte(`{"logged_in":true,"nickname":"阿乐","vip":true}`))
+		return
+	case r.URL.Path == "/netease/qr" && r.Method == "POST":
+		w.Write([]byte(`{"key":"k-1","url":"https://music.163.com/login?codekey=k-1"}`))
+		return
+	case r.URL.Path == "/netease/qr":
+		w.Write([]byte(`{"status":"confirmed","cookie":"MUSIC_U=secret-u; deviceId=DEV"}`))
+		return
+	case r.URL.Path == "/netease/login":
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	w.Write([]byte(`{"present":true,"now":null,"queue":[],"paused":false,"volume":0.6}`))
@@ -253,6 +270,56 @@ func TestM4Bot(t *testing.T) {
 		t.Fatalf("bad action %d", code)
 	}
 
+	// 网易云：搜索转发给 Bot；新指令放行
+	var found []struct{ ID, Title, Artist string }
+	if code := kiwi.do("GET", rn+"/netease?q=%E6%99%B4%E5%A4%A9", nil, &found); code != 200 || len(found) != 1 || found[0].Artist != "周杰伦" || bot.last.Path != "/netease/search?q=%E6%99%B4%E5%A4%A9" {
+		t.Fatalf("netease search %d %+v %s", code, found, bot.last.Path)
+	}
+	for _, c := range []map[string]any{{"action": "prev"}, {"action": "mode", "mode": "all"}, {"action": "shuffle"}, {"action": "clear"}, {"action": "play", "kind": "ncm", "ref": "186016", "next": true}} {
+		if code := kiwi.do("POST", rn, c, nil); code != 200 || bot.last.Body["action"] != c["action"] {
+			t.Fatalf("%v → %d %+v", c, code, bot.last.Body)
+		}
+	}
+	if bot.last.Body["next"] != true || bot.last.Body["kind"] != "ncm" {
+		t.Fatalf("play next %+v", bot.last.Body)
+	}
+
+	// 网易云账号：只有管理员能扫码；Cookie 写进数据目录（0600），不发给浏览器
+	if code := kiwi.do("POST", "/api/admin/netease/qr", map[string]any{}, nil); code != 403 {
+		t.Fatalf("member qr %d", code)
+	}
+	var qr struct{ Key, URL string }
+	if code := owner.do("POST", "/api/admin/netease/qr", map[string]any{}, &qr); code != 200 || qr.Key != "k-1" {
+		t.Fatalf("qr %d %+v", code, qr)
+	}
+	if code := owner.do("GET", "/api/admin/netease/qr?key=..%2F", nil, nil); code != 400 {
+		t.Fatalf("bad key %d", code)
+	}
+	var check map[string]any
+	if code := owner.do("GET", "/api/admin/netease/qr?key=k-1", nil, &check); code != 200 || check["status"] != "confirmed" || check["cookie"] != nil {
+		t.Fatalf("qr check %d %v", code, check)
+	}
+	cookieFile := filepath.Join(dir, "netease-cookie.txt")
+	if fi, err := os.Stat(cookieFile); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("cookie file %v %v", fi, err)
+	}
+	if b, _ := os.ReadFile(cookieFile); string(b) != "MUSIC_U=secret-u; deviceId=DEV" {
+		t.Fatalf("cookie content %q", b)
+	}
+	var acc struct {
+		LoggedIn bool `json:"logged_in"`
+		Nickname string
+	}
+	if code := owner.do("GET", "/api/admin/netease", nil, &acc); code != 200 || !acc.LoggedIn || acc.Nickname != "阿乐" {
+		t.Fatalf("account %d %+v", code, acc)
+	}
+	if code := owner.do("DELETE", "/api/admin/netease", nil, nil); code != 204 || bot.last.Path != "/netease/login" {
+		t.Fatalf("logout %d %s", code, bot.last.Path)
+	}
+	if _, err := os.Stat(cookieFile); !os.IsNotExist(err) {
+		t.Fatalf("cookie file kept: %v", err)
+	}
+
 	// 仅管理员：普通成员不能控制，房主可以
 	owner.do("PATCH", "/api/admin/settings", map[string]any{"settings": map[string]any{"bot_control": "admins"}}, nil)
 	if code := kiwi.do("POST", rn, map[string]any{"action": "skip"}, nil); code != 403 {
@@ -284,6 +351,9 @@ func TestM4Bot(t *testing.T) {
 	}
 	if code := g.do("POST", "/api/guest/bot", map[string]any{"action": "skip"}, nil); code != 403 {
 		t.Fatalf("guest without music %d", code)
+	}
+	if code := g.do("GET", "/api/guest/bot/netease?q=x", nil, nil); code != 403 {
+		t.Fatalf("guest search without music %d", code)
 	}
 	if code := g.do("GET", rn, nil, nil); code != 401 { // 访客不能走成员路径指定房间
 		t.Fatalf("guest on member path %d", code)

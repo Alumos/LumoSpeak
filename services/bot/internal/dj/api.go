@@ -51,6 +51,60 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /library", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, a.M.Library.Search(r.URL.Query().Get("q"), 50))
 	})
+	mux.HandleFunc("GET /netease/search", func(w http.ResponseWriter, r *http.Request) {
+		q := strings.TrimSpace(r.URL.Query().Get("q"))
+		if a.M.NCM == nil {
+			writeErr(w, errNCMOff.Status, errNCMOff.Code, errNCMOff.Message)
+			return
+		}
+		if q == "" {
+			writeJSON(w, http.StatusOK, []any{})
+			return
+		}
+		songs, err := a.M.NCM.Search(r.Context(), q, 30)
+		a.writeNCM(w, songs, err)
+	})
+	mux.HandleFunc("GET /netease/account", func(w http.ResponseWriter, r *http.Request) {
+		if a.M.NCM == nil {
+			writeErr(w, errNCMOff.Status, errNCMOff.Code, errNCMOff.Message)
+			return
+		}
+		acc, err := a.M.NCM.Account(r.Context())
+		a.writeNCM(w, acc, err)
+	})
+	mux.HandleFunc("POST /netease/qr", func(w http.ResponseWriter, r *http.Request) {
+		if a.M.NCM == nil {
+			writeErr(w, errNCMOff.Status, errNCMOff.Code, errNCMOff.Message)
+			return
+		}
+		key, qr, err := a.M.NCM.QRKey(r.Context())
+		a.writeNCM(w, map[string]string{"key": key, "url": qr}, err)
+	})
+	// 扫码确认后返回完整 Cookie，由 lumo-server 写进数据目录（Bot 的数据目录是只读的）
+	mux.HandleFunc("GET /netease/qr", func(w http.ResponseWriter, r *http.Request) {
+		if a.M.NCM == nil {
+			writeErr(w, errNCMOff.Status, errNCMOff.Code, errNCMOff.Message)
+			return
+		}
+		key := r.URL.Query().Get("key")
+		if key == "" || len(key) > 128 {
+			writeErr(w, http.StatusBadRequest, "bad_request", "二维码无效，重新生成")
+			return
+		}
+		st, cookie, err := a.M.NCM.QRCheck(r.Context(), key)
+		out := map[string]string{"status": st}
+		if cookie != "" {
+			out["cookie"] = cookie
+			slog.Info("netease login confirmed")
+		}
+		a.writeNCM(w, out, err)
+	})
+	mux.HandleFunc("DELETE /netease/login", func(w http.ResponseWriter, _ *http.Request) {
+		if a.M.NCM != nil {
+			a.M.NCM.SetCookie("")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("GET /rooms/{room}", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, a.M.State(r.PathValue("room")))
 	})
@@ -83,4 +137,19 @@ func (a *API) Handler() http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+// writeNCM 写网易云接口的结果：用户能看懂的失败原因原样给出，其余记日志。
+func (a *API) writeNCM(w http.ResponseWriter, v any, err error) {
+	if err == nil {
+		writeJSON(w, http.StatusOK, v)
+		return
+	}
+	var ue *UserError
+	if errors.As(ncmError(err, ""), &ue) {
+		writeErr(w, ue.Status, ue.Code, ue.Message)
+		return
+	}
+	slog.Warn("netease request", "err", err)
+	writeErr(w, http.StatusBadGateway, "ncm_failed", "网易云暂时连不上，稍后再试")
 }

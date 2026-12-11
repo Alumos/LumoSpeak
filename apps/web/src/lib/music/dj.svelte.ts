@@ -8,11 +8,28 @@ export interface LibItem {
 	title: string;
 }
 
+/** 网易云搜索结果；tag 是 VIP / 付费 / 无版权（多半播不了） */
+export interface NcmSong {
+	id: string;
+	title: string;
+	artist: string;
+	album?: string;
+	cover?: string;
+	dur_ms: number;
+	tag?: string;
+}
+
+export type Source = 'lib' | 'ncm';
+
 class Music {
 	/** 服务器部署了 Bot */
 	available = $state(false);
 	/** 自己能点歌和控制播放 */
 	control = $state(false);
+	/** 音乐面板是否打开（控制条按钮和迷你播放条共用） */
+	open = $state(false);
+	/** 点歌面板上次用的音源 */
+	source = $state<Source>('ncm');
 	private probed = '';
 
 	// 访客的 Cookie 只发往 /api/guest，走单独的路径
@@ -35,6 +52,7 @@ class Music {
 
 	reset() {
 		this.probed = '';
+		this.open = false;
 		this.available = this.control = false;
 	}
 
@@ -42,8 +60,13 @@ class Music {
 		return api<LibItem[]>('GET', `${this.base()}/library?q=${encodeURIComponent(q)}`);
 	}
 
+	searchNetease(q: string) {
+		return api<NcmSong[]>('GET', `${this.base()}/netease?q=${encodeURIComponent(q)}`);
+	}
+
+	/** 发一条指令；返回里的 note 是给点歌人看的说明（比如歌单跳过了几首）。 */
 	cmd(action: string, extra: Record<string, unknown> = {}) {
-		return api('POST', this.base(), { action, ...extra });
+		return api<{ note?: string }>('POST', this.base(), { action, ...extra });
 	}
 }
 
@@ -62,3 +85,18 @@ export function clock(ms: number): string {
 }
 
 export const isURL = (s: string) => /^https?:\/\//i.test(s.trim());
+
+/** 网易云的歌曲/歌单链接、163cn.tv 短链，或 App 分享文案里带着这些链接 */
+export const isNetease = (s: string) =>
+	/https?:\/\/([a-z0-9-]+\.)*music\.163\.com\/|https?:\/\/163cn\.(tv|link)\//i.test(s);
+
+/** 网易云图床按尺寸取缩略图（2 倍像素） */
+export function thumb(url: string | undefined, px: number): string | undefined {
+	if (!url) return undefined;
+	return /\.music\.126\.net\//.test(url) ? `${url}?param=${px * 2}y${px * 2}` : url;
+}
+
+const modes = ['off', 'all', 'one'] as const;
+/** 循环模式按 关 → 列表 → 单曲 轮换 */
+export const nextMode = (m: DjState['mode'] = 'off') =>
+	modes[(modes.indexOf(m) + 1) % modes.length];

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	mrand "math/rand/v2"
 	"strings"
 	"sync"
 	"time"
@@ -22,16 +23,20 @@ import (
 	"github.com/livekit/server-sdk-go/v2/pkg/oggreader"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
+
+	"lumospeak/bot/internal/ncm"
 )
 
 const (
 	KindLib = "lib"
 	KindURL = "url"
+	KindNCM = "ncm" // 网易云：Ref 是歌曲 ID，播放地址轮到时再取（大约 20 分钟过期）
 
 	Identity  = "bot:dj"
 	AttrState = "lumo.dj"
 
 	maxQueue   = 50
+	maxHistory = 20
 	maxRooms   = 20
 	emptyGrace = 60 * time.Second
 )
@@ -54,12 +59,20 @@ var (
 )
 
 type Track struct {
-	ID    string `json:"id"` // 队列条目 ID，同一首歌点两次也不同
-	Kind  string `json:"kind"`
-	Ref   string `json:"-"`
-	Title string `json:"title"`
-	By    string `json:"by"`
-	DurMs int64  `json:"dur_ms"` // 0 = 未知（直链）
+	ID     string `json:"id"` // 队列条目 ID，同一首歌点两次也不同
+	Kind   string `json:"kind"`
+	Ref    string `json:"-"`
+	Title  string `json:"title"`
+	Artist string `json:"artist,omitempty"`
+	Cover  string `json:"cover,omitempty"`
+	By     string `json:"by"`
+	DurMs  int64  `json:"dur_ms"` // 0 = 未知（直链）
+}
+
+// Notice 是一条要提示房间里所有人的消息（比如某首歌播放失败），客户端按 ID 去重。
+type Notice struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
 }
 
 type Now struct {
@@ -73,13 +86,24 @@ type State struct {
 	Queue   []Track `json:"queue"`
 	Paused  bool    `json:"paused"`
 	Volume  float64 `json:"volume"`
+	Mode    string  `json:"mode"` // off | all（列表循环）| one（单曲循环）
+	CanPrev bool    `json:"can_prev"`
+	Notice  *Notice `json:"notice,omitempty"`
+}
+
+// Reply 是指令的返回：新状态，外加一句给点歌人看的说明（比如歌单跳过了几首）。
+type Reply struct {
+	State
+	Note string `json:"note,omitempty"`
 }
 
 type Command struct {
-	Action string   `json:"action"` // join|leave|play|pause|skip|seek|volume|reorder|remove
+	Action string   `json:"action"` // join|leave|play|pause|skip|prev|seek|volume|mode|shuffle|clear|reorder|remove
 	Kind   string   `json:"kind,omitempty"`
 	Ref    string   `json:"ref,omitempty"`
 	By     string   `json:"by,omitempty"`
+	Next   bool     `json:"next,omitempty"` // play：插到下一首
+	Mode   string   `json:"mode,omitempty"`
 	ID     string   `json:"id,omitempty"` // reorder/remove 的队列条目
 	To     int      `json:"to,omitempty"`
 	Ms     int64    `json:"ms,omitempty"`
@@ -92,6 +116,9 @@ type Manager struct {
 	FFmpeg     string
 	FFprobe    string
 	Library    *Library
+	NCM        *ncm.Client // nil：不启用网易云
+
+	testStream func(ctx context.Context, t Track) error // 测试用：替代真正的推流
 
 	mu      sync.Mutex
 	players map[string]*Player
@@ -106,6 +133,9 @@ type Player struct {
 	track  *lksdk.LocalTrack
 	queue  []Track
 	now    *Track
+	hist   []Track // 播过的歌，最近的在最后
+	mode   string
+	notice *Notice
 	posMs  int64
 	at     time.Time // posMs 对应的时刻
 	paused bool
@@ -242,7 +272,8 @@ func (p *Player) posLocked() int64 {
 }
 
 func (p *Player) stateLocked() State {
-	s := State{Present: p.room != nil && !p.closed, Queue: append([]Track{}, p.queue...), Paused: p.paused, Volume: p.volume}
+	s := State{Present: p.room != nil && !p.closed, Queue: append([]Track{}, p.queue...), Paused: p.paused, Volume: p.volume,
+		Mode: p.modeLocked(), CanPrev: len(p.hist) > 0 || p.now != nil, Notice: p.notice}
 	if p.now != nil {
 		s.Now = &Now{Track: *p.now, PosMs: p.posLocked()}
 	}
@@ -288,6 +319,13 @@ func (p *Player) startLocked(t *Track, startMs int64) {
 	go p.run(ctx, p.gen, *t, startMs)
 }
 
+func (p *Player) modeLocked() string {
+	if p.mode == "" {
+		return "off"
+	}
+	return p.mode
+}
+
 func (p *Player) nextLocked() {
 	if len(p.queue) == 0 {
 		p.startLocked(nil, 0)
@@ -298,8 +336,60 @@ func (p *Player) nextLocked() {
 	p.startLocked(&t, 0)
 }
 
+// advanceLocked 结束当前这首：记进历史，按循环模式决定下一首。natural=true 表示自然播完。
+func (p *Player) advanceLocked(natural, failed bool) {
+	if cur := p.now; cur != nil {
+		if natural && !failed && p.mode == "one" {
+			p.startLocked(cur, 0)
+			return
+		}
+		p.hist = append(p.hist, *cur)
+		if len(p.hist) > maxHistory {
+			p.hist = p.hist[len(p.hist)-maxHistory:]
+		}
+		if p.mode == "all" && !failed && len(p.queue) < maxQueue {
+			again := *cur
+			again.ID = newID()
+			p.queue = append(p.queue, again)
+		}
+	}
+	p.nextLocked()
+}
+
+// prevLocked：播了超过 3 秒就回到开头，否则回到上一首（当前这首放回队首）。
+func (p *Player) prevLocked() {
+	if len(p.hist) == 0 || (p.now != nil && p.posLocked() > 3000) {
+		if p.now != nil {
+			p.startLocked(p.now, 0)
+		}
+		return
+	}
+	h := p.hist[len(p.hist)-1]
+	p.hist = p.hist[:len(p.hist)-1]
+	if p.now != nil {
+		p.queue = append([]Track{*p.now}, p.queue...)
+		if len(p.queue) > maxQueue {
+			p.queue = p.queue[:maxQueue]
+		}
+	}
+	p.startLocked(&h, 0)
+}
+
+func failText(t Track, err error) string {
+	msg := "播放失败"
+	if e, ok := ncm.IsUserError(err); ok {
+		msg = e.Message
+	}
+	return "《" + t.Title + "》" + msg + "，已跳过"
+}
+
 func (p *Player) run(ctx context.Context, gen int, t Track, startMs int64) {
-	err := p.stream(ctx, t, startMs)
+	var err error
+	if p.m.testStream != nil {
+		err = p.m.testStream(ctx, t)
+	} else {
+		err = p.stream(ctx, t, startMs)
+	}
 	if ctx.Err() != nil {
 		return // 被跳过、跳转或离开
 	}
@@ -309,7 +399,10 @@ func (p *Player) run(ctx context.Context, gen int, t Track, startMs int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.gen == gen && !p.closed {
-		p.nextLocked()
+		if err != nil {
+			p.notice = &Notice{ID: newID(), Text: failText(t, err)}
+		}
+		p.advanceLocked(true, err != nil)
 		p.publishLocked()
 	}
 }
@@ -322,15 +415,29 @@ func (p *Player) pauseCh() chan struct{} {
 
 // stream 把一首歌按实时速度写进轨道。
 func (p *Player) stream(ctx context.Context, t Track, startMs int64) error {
-	file := ""
-	if t.Kind == KindLib {
+	var in Input
+	switch t.Kind {
+	case KindLib:
 		f, ok := p.m.Library.Resolve(t.Ref)
 		if !ok {
 			return errors.New("file gone")
 		}
-		file = f
+		in.File = f
+	case KindURL:
+		in.URL = t.Ref
+	case KindNCM:
+		if p.m.NCM == nil {
+			return errNCMOff
+		}
+		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		u, err := p.m.NCM.URL(rctx, t.Ref)
+		cancel()
+		if err != nil {
+			return err
+		}
+		in.URL = u
 	}
-	s, err := Open(ctx, p.m.FFmpeg, t, file, startMs)
+	s, err := Open(ctx, p.m.FFmpeg, in, startMs)
 	if err != nil {
 		return err
 	}
@@ -451,76 +558,97 @@ func (m *Manager) State(name string) State {
 		defer p.mu.Unlock()
 		return p.stateLocked()
 	}
-	return State{Queue: []Track{}, Volume: 0.6}
+	return State{Queue: []Track{}, Volume: 0.6, Mode: "off"}
 }
 
-// resolve 把点歌请求变成队列条目（读时长等慢操作放在锁外）。
-func (m *Manager) resolve(ctx context.Context, c Command) (Track, error) {
+// resolve 把点歌请求变成队列条目（读时长、查网易云等慢操作放在锁外）。room 是队列还能放几首。
+func (m *Manager) resolve(ctx context.Context, c Command, room int) ([]Track, string, error) {
 	t := Track{ID: newID(), Kind: c.Kind, Ref: c.Ref, By: c.By}
 	switch c.Kind {
 	case KindLib:
 		file, ok := m.Library.Resolve(c.Ref)
 		if !ok {
-			return t, errNotFound
+			return nil, "", errNotFound
 		}
 		t.Title, t.DurMs = titleOf(c.Ref), Probe(ctx, m.FFprobe, file)
 	case KindURL:
+		if ncm.IsLink(c.Ref) { // 网易云链接按网易云点歌
+			return m.resolveNCM(ctx, c, room)
+		}
 		title, err := CheckURL(c.Ref)
 		if err != nil {
-			return t, &UserError{400, "bad_url", err.Error()}
+			return nil, "", &UserError{400, "bad_url", err.Error()}
 		}
 		t.Title, t.Ref = title, strings.TrimSpace(c.Ref)
+	case KindNCM:
+		return m.resolveNCM(ctx, c, room)
 	default:
-		return t, &UserError{400, "bad_request", "不认识的音源"}
+		return nil, "", &UserError{400, "bad_request", "不认识的音源"}
 	}
-	return t, nil
+	return []Track{t}, "", nil
 }
 
 // Do 执行一条播放指令，返回新的状态。
-func (m *Manager) Do(ctx context.Context, room string, c Command) (State, error) {
+func (m *Manager) Do(ctx context.Context, room string, c Command) (Reply, error) {
 	switch c.Action {
 	case "leave":
 		if p := m.get(room); p != nil {
 			p.close()
 		}
-		return m.State(room), nil
+		return Reply{State: m.State(room)}, nil
 	case "join":
 		if _, err := m.ensure(room); err != nil {
-			return State{}, err
+			return Reply{}, err
 		}
-		return m.State(room), nil
+		return Reply{State: m.State(room)}, nil
 	case "play":
 		if c.Ref != "" {
-			t, err := m.resolve(ctx, c)
+			free := maxQueue
+			if p := m.get(room); p != nil {
+				p.mu.Lock()
+				free = maxQueue - len(p.queue)
+				p.mu.Unlock()
+			}
+			if free <= 0 {
+				return Reply{}, errFull
+			}
+			ts, note, err := m.resolve(ctx, c, free)
 			if err != nil {
-				return State{}, err
+				return Reply{}, err
 			}
 			p, err := m.ensure(room)
 			if err != nil {
-				return State{}, err
+				return Reply{}, err
 			}
 			p.mu.Lock()
 			defer p.mu.Unlock()
-			if len(p.queue) >= maxQueue {
-				return State{}, errFull
+			if n := maxQueue - len(p.queue); len(ts) > n { // 解析期间别人也点了歌
+				if n <= 0 {
+					return Reply{}, errFull
+				}
+				ts = ts[:n]
 			}
-			p.queue = append(p.queue, t)
+			if c.Next {
+				p.queue = append(append([]Track{}, ts...), p.queue...)
+			} else {
+				p.queue = append(p.queue, ts...)
+			}
 			if p.now == nil {
 				p.nextLocked()
 			}
 			p.publishLocked()
-			return p.stateLocked(), nil
+			return Reply{State: p.stateLocked(), Note: note}, nil
 		}
 	}
 
 	p := m.get(room)
 	if p == nil {
-		return State{}, errAbsent
+		return Reply{}, errAbsent
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.room == nil || p.closed {
-		return State{}, errAbsent
+		return Reply{}, errAbsent
 	}
 	switch c.Action {
 	case "play": // 不带 ref：继续播放
@@ -530,10 +658,12 @@ func (m *Manager) Do(ctx context.Context, room string, c Command) (State, error)
 			p.setPausedLocked(true)
 		}
 	case "skip":
-		p.nextLocked()
+		p.advanceLocked(false, false)
+	case "prev":
+		p.prevLocked()
 	case "seek":
 		if p.now == nil {
-			return State{}, errBadIndex
+			return Reply{}, errBadIndex
 		}
 		ms := max(c.Ms, 0)
 		if p.now.DurMs > 0 {
@@ -542,9 +672,18 @@ func (m *Manager) Do(ctx context.Context, room string, c Command) (State, error)
 		p.startLocked(p.now, ms)
 	case "volume":
 		if c.Volume == nil || *c.Volume < 0 || *c.Volume > 1 {
-			return State{}, &UserError{400, "bad_request", "音量在 0 到 1 之间"}
+			return Reply{}, &UserError{400, "bad_request", "音量在 0 到 1 之间"}
 		}
 		p.volume = *c.Volume
+	case "mode":
+		if c.Mode != "off" && c.Mode != "all" && c.Mode != "one" {
+			return Reply{}, &UserError{400, "bad_request", "不认识的循环模式"}
+		}
+		p.mode = c.Mode
+	case "shuffle":
+		mrand.Shuffle(len(p.queue), func(i, j int) { p.queue[i], p.queue[j] = p.queue[j], p.queue[i] })
+	case "clear":
+		p.queue = nil
 	case "reorder", "remove":
 		i := -1
 		for k, t := range p.queue {
@@ -553,7 +692,7 @@ func (m *Manager) Do(ctx context.Context, room string, c Command) (State, error)
 			}
 		}
 		if i < 0 {
-			return State{}, errBadIndex
+			return Reply{}, errBadIndex
 		}
 		t := p.queue[i]
 		p.queue = append(p.queue[:i], p.queue[i+1:]...)
@@ -562,8 +701,8 @@ func (m *Manager) Do(ctx context.Context, room string, c Command) (State, error)
 			p.queue = append(p.queue[:to], append([]Track{t}, p.queue[to:]...)...)
 		}
 	default:
-		return State{}, &UserError{400, "bad_request", "不认识的指令"}
+		return Reply{}, &UserError{400, "bad_request", "不认识的指令"}
 	}
 	p.publishLocked()
-	return p.stateLocked(), nil
+	return Reply{State: p.stateLocked()}, nil
 }

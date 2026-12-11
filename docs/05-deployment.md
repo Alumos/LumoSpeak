@@ -64,6 +64,7 @@ docker compose up -d
 - `rtc.tcp_port: 0` 关闭 ICE-TCP（LiveKit 只在 `tcp_port != 0` 时监听 TCP；默认值 7881 会与 lumo-server 冲突）。`rtc.udp_port: 7881` 启用单端口 UDP mux，不能同时设置 `port_range_start/end`，否则默认使用 50000–60000 端口段。
 - LiveKit webhook 在 M1 启用（`livekit.yaml.example` 中已经写好，处于注释状态）。
 - 音乐 Bot（`lumo-bot`，镜像 `lumospeak-bot`）：compose 里已包含，lumo-server 通过 `BOT_INTERNAL_URL: http://lumo-bot:8090` 转发指令；把歌放进部署目录的 `./music/`（只读挂载，支持子目录，不跟随符号链接）。不需要音乐时删掉 `lumo-bot` 服务和 `BOT_INTERNAL_URL` 一行即可。Bot 以 root 启动读取 0600 的密钥文件后立即降到 nobody，`./music` 需要对其他用户可读。
+- 网易云点歌默认开启，不需要配置。会员歌曲需要在管理后台“音乐”页扫码登录网易云账号：登录信息由 lumo-server 写进 `data/netease-cookie.txt`（0600，和其他密钥一样不要提交、注意备份安全），Bot 启动时在降权前读取。可选环境变量（写在 `lumo-bot` 的 `environment` 里）：`NETEASE_QUALITY`（`standard|higher|exhigh|lossless|hires`，默认 `exhigh`，拿不到时自动降级）、`NETEASE=off`（关闭网易云）。Bot 需要能访问 `music.163.com`、`interfacepc.music.163.com` 和 `*.music.126.net`；服务器在海外时部分歌曲会被判为地区限制。
 - 如果要把 7881 换成别的端口号，compose 的两处 `ports` 和 `rtc.udp_port` 要一起改。
 - 不使用 host 网络：只转发一个 UDP 端口，Docker NAT 带来的额外开销只有微秒级，可以忽略。
 

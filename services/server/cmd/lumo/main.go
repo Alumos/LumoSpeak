@@ -211,7 +211,8 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 	adminSvc.Routes(api)
 	soundSvc.Routes(api)
 	media.Routes(api, cfg.DataDir)
-	(&music.Service{Auth: authSvc, Guests: guestSvc, Settings: settingsSvc, Keys: keys, BotURL: cfg.BotURL}).Routes(api)
+	(&music.Service{Auth: authSvc, Guests: guestSvc, Settings: settingsSvc, Keys: keys, BotURL: cfg.BotURL,
+		St: st, CookieFile: cfg.Path("netease-cookie.txt")}).Routes(api)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "接口不存在")
 	})

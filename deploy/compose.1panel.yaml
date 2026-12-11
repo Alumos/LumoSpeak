@@ -79,6 +79,9 @@ services:
     restart: unless-stopped
     environment:
       LIVEKIT_URL: ws://livekit:7880
+      # NETEASE_QUALITY: exhigh # 网易云首选音质 standard|higher|exhigh|lossless|hires，拿不到时自动降级
+      # NETEASE: "off"          # 关闭网易云点歌
+      # 网易云账号在管理后台“音乐”页扫码登录，保存在 ./data/netease-cookie.txt
     volumes:
       - ./data:/data:ro
       - ./music:/music:ro
