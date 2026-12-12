@@ -49,22 +49,32 @@
 	}
 </script>
 
-<form class="flex items-center gap-2 border-b border-line py-3" onsubmit={changePassword}>
+<form
+	class="flex items-center gap-2 border-b border-line py-3 max-[639px]:flex-wrap"
+	onsubmit={changePassword}
+>
 	<Input
-		class="flex-1"
+		class="min-w-0 flex-1 max-[639px]:basis-full"
 		type="password"
 		autocomplete="current-password"
 		placeholder="当前密码"
 		bind:value={oldPw}
 	/>
 	<Input
-		class="flex-1"
+		class="min-w-0 flex-1 max-[639px]:basis-full"
 		type="password"
 		autocomplete="new-password"
 		placeholder="新密码，至少 8 位"
 		bind:value={newPw}
 	/>
-	<Button type="submit" variant="outline" disabled={!oldPw || newPw.length < 8}>改密码</Button>
+	<Button
+		type="submit"
+		variant="outline"
+		class="max-[639px]:ml-auto"
+		disabled={!oldPw || newPw.length < 8}
+	>
+		改密码
+	</Button>
 </form>
 
 <div class="pt-2">

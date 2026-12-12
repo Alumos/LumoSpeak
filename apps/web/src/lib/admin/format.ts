@@ -49,7 +49,11 @@ const LABELS: Record<string, string> = {
 	media_quota_mb: '图片总量上限',
 	image_max_kb: '单张图片上限',
 	icp: '备案号',
-	temp_channel_hours: '临时频道保留小时'
+	temp_channel_hours: '临时频道保留小时',
+	wallpaper: '房间背景图',
+	wallpaper_url: '背景图接口',
+	glass_blur: '毛玻璃模糊',
+	glass_opacity: '面板不透明度'
 };
 const VALUES: Record<string, string> = {
 	invite: '邀请制',

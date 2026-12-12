@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strconv"
 	"sync"
 	"time"
@@ -40,6 +41,10 @@ type Values struct {
 	ImageMaxKB           int    `json:"image_max_kb"`         // 单张图片上限
 	ICP                  string `json:"icp"`                  // 备案号，登录页底部显示；空 = 不显示
 	TempChannelHours     int    `json:"temp_channel_hours"`   // 用户建的临时频道多久后删除
+	Wallpaper            bool   `json:"wallpaper"`            // 房间背景图总开关
+	WallpaperURL         string `json:"wallpaper_url"`        // 背景图接口，只收 https；空 = 默认接口
+	GlassBlur            int    `json:"glass_blur"`           // 毛玻璃模糊半径 px，用户没调时用它
+	GlassOpacity         int    `json:"glass_opacity"`        // 玻璃面板不透明度 %
 }
 
 func Defaults() Values {
@@ -56,6 +61,9 @@ func Defaults() Values {
 		MediaQuotaMB:         1024,
 		ImageMaxKB:           300,
 		TempChannelHours:     24,
+		Wallpaper:            true,
+		GlassBlur:            12,
+		GlassOpacity:         60,
 	}
 }
 
@@ -111,6 +119,15 @@ func (v Values) Validate() *Invalid {
 	if e := inRange("temp_channel_hours", v.TempChannelHours, 1, 720); e != nil {
 		return e
 	}
+	if e := inRange("glass_blur", v.GlassBlur, 0, 40); e != nil {
+		return e
+	}
+	if e := inRange("glass_opacity", v.GlassOpacity, 10, 100); e != nil {
+		return e
+	}
+	if !validWallpaperURL(v.WallpaperURL) {
+		return &Invalid{"wallpaper_url", "要以 https:// 开头的完整地址，最多 512 个字符"}
+	}
 	if !validICP(v.ICP) {
 		return &Invalid{"icp", "最多 64 个字，不能换行，首尾不能有空格"}
 	}
@@ -127,6 +144,22 @@ func validICP(s string) bool {
 		}
 	}
 	return true
+}
+
+func validWallpaperURL(s string) bool {
+	if s == "" {
+		return true
+	}
+	if len(s) > 512 || strings.TrimSpace(s) != s {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) || unicode.IsSpace(r) {
+			return false
+		}
+	}
+	u, err := url.Parse(s)
+	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil && u.Fragment == ""
 }
 
 // kv 把设置编码成 settings 表的字符串值。
@@ -146,6 +179,10 @@ func (v Values) kv() map[string]string {
 		"bot_control":            v.BotControl,
 		"icp":                    v.ICP,
 		"temp_channel_hours":     strconv.Itoa(v.TempChannelHours),
+		"wallpaper":              strconv.FormatBool(v.Wallpaper),
+		"wallpaper_url":          v.WallpaperURL,
+		"glass_blur":             strconv.Itoa(v.GlassBlur),
+		"glass_opacity":          strconv.Itoa(v.GlassOpacity),
 	}
 }
 
@@ -161,6 +198,12 @@ func parse(m map[string]string) Values {
 	if s, ok := m["icp"]; ok && validICP(s) {
 		v.ICP = s
 	}
+	if s, ok := m["wallpaper_url"]; ok && validWallpaperURL(s) {
+		v.WallpaperURL = s
+	}
+	if b, err := strconv.ParseBool(m["wallpaper"]); err == nil {
+		v.Wallpaper = b
+	}
 	if s, ok := m["guest_default_perms"]; ok {
 		_ = json.Unmarshal([]byte(s), &v.GuestPerms)
 	}
@@ -174,6 +217,8 @@ func parse(m map[string]string) Values {
 		"media_quota_mb":         &v.MediaQuotaMB,
 		"image_max_kb":           &v.ImageMaxKB,
 		"temp_channel_hours":     &v.TempChannelHours,
+		"glass_blur":             &v.GlassBlur,
+		"glass_opacity":          &v.GlassOpacity,
 	} {
 		if n, err := strconv.Atoi(m[key]); err == nil {
 			*dst = n
@@ -201,6 +246,8 @@ func parse(m map[string]string) Values {
 			{&v.MediaQuotaMB, v.MediaQuotaMB >= 100 && v.MediaQuotaMB <= 51200, d.MediaQuotaMB},
 			{&v.ImageMaxKB, v.ImageMaxKB >= 100 && v.ImageMaxKB <= 2048, d.ImageMaxKB},
 			{&v.TempChannelHours, v.TempChannelHours >= 1 && v.TempChannelHours <= 720, d.TempChannelHours},
+			{&v.GlassBlur, v.GlassBlur >= 0 && v.GlassBlur <= 40, d.GlassBlur},
+			{&v.GlassOpacity, v.GlassOpacity >= 10 && v.GlassOpacity <= 100, d.GlassOpacity},
 		} {
 			if !fix.ok {
 				*fix.n = fix.defval
@@ -231,7 +278,8 @@ func Diff(a, b Values) []Change {
 
 var keys = []string{"registration_mode", "guest_default_perms",
 	"message_retention_days", "temp_room_idle_minutes", "session_ttl_days", "backup_keep", "sound_limit", "bot_control",
-	"image_retention_days", "media_quota_mb", "image_max_kb", "icp", "temp_channel_hours"}
+	"image_retention_days", "media_quota_mb", "image_max_kb", "icp", "temp_channel_hours",
+	"wallpaper", "wallpaper_url", "glass_blur", "glass_opacity"}
 
 type Service struct {
 	St *store.Store

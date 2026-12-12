@@ -1,5 +1,6 @@
 import { api, setCsrf } from '#lib/api/client.js';
 import type { SessionInfo, User } from '#lib/api/types.js';
+import { applyAppearance, site } from '#lib/stores/appearance.svelte.js';
 
 class Session {
 	ready = $state(false);
@@ -17,6 +18,10 @@ class Session {
 		this.registration = s.registration;
 		this.imageMaxKB = s.image_max_kb ?? 300;
 		this.icp = s.icp ?? '';
+		if (s.look) {
+			Object.assign(site, s.look);
+			applyAppearance();
+		}
 		this.ready = true;
 	}
 

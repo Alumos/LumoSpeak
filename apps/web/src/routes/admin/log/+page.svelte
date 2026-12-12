@@ -39,10 +39,16 @@
 {#if rows.length}
 	<ul class="text-sm">
 		{#each rows as r (r.id)}
-			<li class="flex gap-4 border-b border-line py-2 last:border-b-0">
-				<span class="w-24 shrink-0 text-text-3 tabular-nums">{when(r.at)}</span>
-				<span class="w-20 shrink-0 truncate text-text-2">{r.actor || '—'}</span>
-				<span class="min-w-0 flex-1">{r.text}</span>
+			<li
+				class="flex gap-4 border-b border-line py-2 last:border-b-0 max-[639px]:flex-wrap max-[639px]:gap-x-3 max-[639px]:gap-y-0.5"
+			>
+				<span class="w-24 shrink-0 text-text-3 tabular-nums max-[639px]:w-auto max-[639px]:text-xs">
+					{when(r.at)}
+				</span>
+				<span class="w-20 shrink-0 truncate text-text-2 max-[639px]:w-auto max-[639px]:text-xs">
+					{r.actor || '—'}
+				</span>
+				<span class="min-w-0 flex-1 [overflow-wrap:anywhere] max-[639px]:basis-full">{r.text}</span>
 			</li>
 		{/each}
 	</ul>

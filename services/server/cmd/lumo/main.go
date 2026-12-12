@@ -186,6 +186,10 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 		},
 		ImageMaxKB: func(ctx context.Context) int { return settingsSvc.Must(ctx).ImageMaxKB },
 		ICP:        func(ctx context.Context) string { return settingsSvc.Must(ctx).ICP },
+		Look: func(ctx context.Context) auth.Look {
+			v := settingsSvc.Must(ctx)
+			return auth.Look{Wallpaper: v.Wallpaper, WallpaperURL: v.WallpaperURL, GlassBlur: v.GlassBlur, GlassOpacity: v.GlassOpacity}
+		},
 	}
 	spaceSvc.Auth, spaceSvc.Rooms, spaceSvc.Settings, spaceSvc.DataDir = authSvc, rooms, settingsSvc, cfg.DataDir
 	go spaceSvc.Janitor(ctx)

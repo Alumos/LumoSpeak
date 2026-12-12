@@ -5,6 +5,7 @@
 		ChevronDown,
 		Hash,
 		Link,
+		List,
 		LogOut,
 		Pencil,
 		Settings2,
@@ -50,7 +51,9 @@
 	// 主区域显示的文字频道；null 表示显示语音舞台
 	let textId = $state<string | null>(null);
 	const textChannel = $derived(spaces.channel(textId));
-	const mainVisible = $derived(inRoom || !!textChannel);
+	// 手机上语音中也能回频道列表看看（不断开），点任一频道再回到主区
+	let browsing = $state(false);
+	const mainVisible = $derived((inRoom && !browsing) || !!textChannel);
 	const selfId = $derived(`u:${me.id}`);
 	const myName = $derived(me.display_name || me.username);
 
@@ -141,8 +144,10 @@
 
 <div
 	class={[
-		'grid h-full grid-cols-[80px_272px_1fr] max-[639px]:grid-cols-[72px_1fr]',
-		mainVisible && 'max-[639px]:grid-cols-[1fr]'
+		'grid h-full grid-cols-[80px_272px_minmax(0,1fr)]',
+		mainVisible
+			? 'max-[639px]:grid-cols-[minmax(0,1fr)]'
+			: 'max-[639px]:grid-cols-[72px_minmax(0,1fr)]'
 	]}
 >
 	<div class={['flex min-h-0 flex-col bg-glass-0', mainVisible && 'max-[639px]:hidden']}>
@@ -196,8 +201,12 @@
 				onText={(ch: Channel) => {
 					textId = ch.id;
 					chatOpen = false;
+					browsing = false;
 				}}
-				onVoice={() => (textId = null)}
+				onVoice={() => {
+					textId = null;
+					browsing = false;
+				}}
 				onInvite={isAdmin ? (ch: Channel) => openRoom(ch) : undefined}
 				onCreate={(kind: Channel['kind']) => {
 					channelEditing = null;
@@ -308,8 +317,15 @@
 		<ControlBar canManage={isAdmin}>
 			{#snippet extra()}
 				<ChatToggle bind:open={chatOpen} />
-				<IconButton label="设置" class="min-[640px]:hidden" onclick={() => (settingsOpen = true)}>
-					<Settings2 />
+				<IconButton
+					label="频道"
+					class="min-[640px]:hidden"
+					onclick={() => {
+						textId = null;
+						browsing = true;
+					}}
+				>
+					<List />
 				</IconButton>
 			{/snippet}
 		</ControlBar>

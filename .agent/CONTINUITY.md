@@ -43,6 +43,7 @@
 - 2026-12-12T00:46+08:00 [USER] 音乐 Bot 接入网易云：参考 teamspeak-music-bot；账号 Cookie 要做成扫码获取；要优雅的音乐控制 UI（方便召唤 / 关闭 Bot，完整的媒体操控）。改动先不提交。
 - 2026-12-12T00:46+08:00 [CODE] 网易云实现取舍：不加 Node 容器，在 Go 里移植 NeteaseCloudMusicApi 4.34.1（MIT）的 weapi/eapi 加密与 4 类接口 + teamspeak-music-bot（MIT）的映射、报错分类、链接解析、Cookie 整理（services/bot/internal/ncm，THIRD_PARTY_NOTICES.md）。队列只存歌曲 ID，轮到时才取地址（约 20 分钟过期）；点歌时先查能否播放，播不了直接 422 中文原因；歌单查前 100 首；音质 exhigh 起逐级降级；没登录的会员歌（只有试听）直接拒绝。扫码登录只给站长 / 管理员（/admin/music），确认后由 lumo-server 写 data/netease-cookie.txt（0600），Bot 数据目录只读、启动时降权前读取。不伪造国内 IP。
 - 2026-12-12T00:46+08:00 [CODE] 新增 Bot 指令 prev / mode(off|all|one) / shuffle / clear / play{next}；状态加 mode、can_prev、notice（播放中失败提示全房间、自动跳过）。前端：MusicPanel（控制条“音乐”按钮弹出，迷你播放条点开同一个）、NowPlaying、QueueList、MusicPicker（网易云 / 曲库）、Cover；依赖 uqr 0.1.3 画二维码。
+- 2026-12-12T09:50+08:00 [CODE] 站点默认玻璃从 22px / 76% 降到 12px / 60%（用户反馈太重）；个人覆盖只存在浏览器里，和其他外观偏好一致。项目没有 CSP 头，img-src 不受限，所以背景图地址无需动态调整 CSP；未引入 CSP（需要放行 SvelteKit 内联脚本、wss、wasm、一言、网易云封面，另行评估）。
 
 ## [PROGRESS]
 - 2026-12-09T12:40Z [TOOL] 新增 README.md、AGENTS.md、docs/01–06（共约 900 行）；仓库仍非 git 仓库，无代码。
@@ -60,6 +61,9 @@
 - 2026-12-10T12:30+08:00 [USER] 部署后语音连不上，原因是用户浏览器的 WebRTC 插件限制了 UDP，不是服务器问题。用户要求登录页底部显示备案号：做成后台设置 icp。
 - 2026-12-10T12:30+08:00 [CODE] LiveKit 的 use_external_ip=true 时，即使填了 node_ip 也会被 STUN 结果覆盖；要手动指定 IP，需要同时设 use_external_ip=false。
 - 2026-12-12T00:30+08:00 [TOOL] UI 改版完成（未提交）：新增 shell/{Segmented,Backdrop,Hitokoto,AuthShell,AuthPanel}.svelte，改 layout.css 令牌与 40+ 组件；web lint/check/40 个测试/build 全绿；浏览器内验证登录三页签、壁纸、一言、舞台玻璃卡片（注入假 peers）、设置分段开关、浅色主题、后台、手机宽度。
+- 2026-12-12T09:50+08:00 [USER] 毛玻璃太重、背景图看不清：要求玻璃强度可调（用户 + 站点默认）、背景图接口站长可配/可关。
+- 2026-12-12T09:50+08:00 [TOOL] 实现（未提交）：settings 新增 wallpaper / wallpaper_url（只收 https）/ glass_blur(12) / glass_opacity(60)，经 /api/session 的 look 下发；layout.css 玻璃色与暗角由 --look-o、--look-blur 推导；appearance 新增 blur/opacity（null = 跟随站点，localStorage）；外观页与后台“站点设置 → 外观”加滑块（LookSlider），后台拖动整页预览。顺带修 Backdrop 竞态：首屏 key 'home'→社区 id 两张图都在 900ms 内加载完时会互相删掉，导致背景不显示。
+- 2026-12-12T10:20+08:00 [TOOL] 手机适配检查（375×812，未提交）：修主页网格两个 max-[639px]:grid-cols 同时生效导致进文字频道后主区被挤进 72px 列、主列 1fr 被 Dock 最小宽度撑到 384px（右侧被裁）→ minmax(0,1fr) 二选一；Dock 手机上按钮 36px 均匀铺开、断开键 44px、“设置”换成“频道”（语音中回频道列表不断开，browsing 状态）；舞台手机 9 人内两列、头像 56px；外观滑块窄屏 96px；改密码表单换行；后台导航隐藏滚动条并把当前页滚到中间；操作记录两行排版。未验证：真实房间里的房间聊天浮层、音乐面板、访客 /r/ 页（本机无 LiveKit、无口令）。
 
 ## [DISCOVERIES]
 - 2026-12-09T12:07Z [ASSUMPTION] 浏览器失焦无法捕获全局热键 → 网页版默认语音激活，按键说话需 M6 Tauri 桌面壳。

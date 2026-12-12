@@ -55,6 +55,8 @@ type Service struct {
 	ImageMaxKB func(context.Context) int
 	// ICP 返回备案号（未登录也返回，登录页底部要显示）
 	ICP func(context.Context) string
+	// Look 返回站点外观默认值（背景图、毛玻璃），登录页也要用
+	Look func(context.Context) Look
 }
 
 func (s *Service) ttl(ctx context.Context) time.Duration {
@@ -138,6 +140,15 @@ type sessionResp struct {
 	Registration  string `json:"registration"` // invite | open | closed
 	ImageMaxKB    int    `json:"image_max_kb,omitempty"`
 	ICP           string `json:"icp,omitempty"` // 备案号，登录页底部显示
+	Look          *Look  `json:"look,omitempty"`
+}
+
+// Look 是站点级外观默认值；用户在自己浏览器里调过的值优先。
+type Look struct {
+	Wallpaper    bool   `json:"wallpaper"`
+	WallpaperURL string `json:"wallpaper_url"` // 空 = 前端默认接口
+	GlassBlur    int    `json:"glass_blur"`
+	GlassOpacity int    `json:"glass_opacity"`
 }
 
 func (s *Service) handleSession(w http.ResponseWriter, r *http.Request) {
@@ -164,6 +175,10 @@ func (s *Service) handleSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.ICP != nil {
 		resp.ICP = s.ICP(r.Context())
+	}
+	if s.Look != nil {
+		l := s.Look(r.Context())
+		resp.Look = &l
 	}
 	httpx.JSON(w, http.StatusOK, resp)
 }

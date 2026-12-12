@@ -39,4 +39,31 @@ func TestValidateAndDiff(t *testing.T) {
 	if c := Diff(Defaults(), b); len(c) != 1 || c[0] != (Change{"backup_keep", "7", "3"}) {
 		t.Fatalf("%+v", c)
 	}
+
+	for u, ok := range map[string]bool{
+		"":                                true,
+		"https://api.example.com/img?x=1": true,
+		"http://api.example.com/":         false,
+		"javascript:alert(1)":             false,
+		"https://":                        false,
+		"https://a b.com/":                false,
+		"https://u:p@example.com/":        false,
+		" https://example.com/":           false,
+	} {
+		w := Defaults()
+		w.WallpaperURL = u
+		if (w.Validate() == nil) != ok {
+			t.Fatalf("wallpaper_url %q: valid=%v", u, !ok)
+		}
+	}
+}
+
+func TestParseLook(t *testing.T) {
+	v := parse(map[string]string{"wallpaper": "false", "wallpaper_url": "http://x.com/", "glass_blur": "99", "glass_opacity": "35"})
+	if v.Wallpaper || v.WallpaperURL != "" || v.GlassBlur != Defaults().GlassBlur || v.GlassOpacity != 35 {
+		t.Fatalf("%+v", v)
+	}
+	if d := parse(map[string]string{}); !d.Wallpaper {
+		t.Fatal("wallpaper should default on")
+	}
 }

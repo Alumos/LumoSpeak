@@ -2,11 +2,20 @@
 	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
 	import Segmented from '#lib/components/shell/Segmented.svelte';
+	import { DEFAULT_WALLPAPER } from '#lib/components/shell/Backdrop.svelte';
 	import Row from './Row.svelte';
+	import LookSlider from './LookSlider.svelte';
+	import {
+		BLUR_RANGE,
+		OPACITY_RANGE,
+		applyAppearance,
+		site
+	} from '#lib/stores/appearance.svelte.js';
 	import { when } from '#lib/admin/format.js';
 	import { api, ApiError } from '#lib/api/client.js';
-	import type { CleanupPreview, SiteSettings, Storage } from '#lib/api/types.js';
+	import type { CleanupPreview, SiteLook, SiteSettings, Storage } from '#lib/api/types.js';
 
 	const fail = (e: unknown, msg: string) => toast.error(e instanceof ApiError ? e.message : msg);
 
@@ -26,6 +35,25 @@
 	}
 	void load();
 
+	// 外观项边调边看：草稿值临时当作站点默认值，离开页面时换回已保存的。
+	// 背景图地址不跟着输入走（每敲一个字就会请求一次），保存后才换图。
+	const lookOf = (v: SiteSettings, saved: SiteSettings): SiteLook => ({
+		wallpaper: v.wallpaper,
+		wallpaper_url: saved.wallpaper_url,
+		glass_blur: v.glass_blur,
+		glass_opacity: v.glass_opacity
+	});
+	$effect(() => {
+		if (!draft || !storage) return;
+		Object.assign(site, lookOf(draft, storage.settings));
+		applyAppearance();
+	});
+	$effect(() => () => {
+		if (!storage) return;
+		Object.assign(site, lookOf(storage.settings, storage.settings));
+		applyAppearance();
+	});
+
 	const dirty = $derived(
 		!!storage && !!draft && JSON.stringify(draft) !== JSON.stringify(storage.settings)
 	);
@@ -33,6 +61,7 @@
 	async function save(token?: string) {
 		if (!draft) return;
 		draft.icp = draft.icp.trim();
+		draft.wallpaper_url = draft.wallpaper_url.trim();
 		busy = true;
 		try {
 			if (!token) {
@@ -146,6 +175,43 @@
 			options={botModes}
 			value={draft.bot_control}
 			onchange={(v: SiteSettings['bot_control']) => draft && (draft.bot_control = v)}
+		/>
+	</Row>
+
+	<h3 class="mt-5 mb-1 text-xs font-medium text-text-3">外观</h3>
+	<Row label="房间背景图">
+		{#if draft.wallpaper}
+			<Input
+				type="url"
+				class="w-72 max-[639px]:w-44"
+				maxlength={512}
+				placeholder={DEFAULT_WALLPAPER}
+				aria-label="背景图接口"
+				bind:value={draft.wallpaper_url}
+			/>
+		{/if}
+		<Switch
+			checked={draft.wallpaper}
+			onCheckedChange={(v: boolean) => draft && (draft.wallpaper = v)}
+			aria-label="房间背景图"
+		/>
+	</Row>
+	<Row label="毛玻璃模糊">
+		<LookSlider
+			label="毛玻璃模糊"
+			value={draft.glass_blur}
+			range={BLUR_RANGE}
+			unit="px"
+			onchange={(v: number) => draft && (draft.glass_blur = v)}
+		/>
+	</Row>
+	<Row label="面板不透明度">
+		<LookSlider
+			label="面板不透明度"
+			value={draft.glass_opacity}
+			range={OPACITY_RANGE}
+			unit="%"
+			onchange={(v: number) => draft && (draft.glass_opacity = v)}
 		/>
 	</Row>
 

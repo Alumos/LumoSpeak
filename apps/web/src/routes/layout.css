@@ -21,14 +21,22 @@
 	--text-2: #a3a7b3;
 	--text-3: #757a87;
 
-	/* 玻璃面：壁纸关闭时退回实心（见 data-wallpaper='off'） */
-	--glass-0: color-mix(in oklab, var(--bg-0) 55%, transparent);
-	--glass-1: color-mix(in oklab, var(--bg-1) 76%, transparent);
-	--glass-2: color-mix(in oklab, var(--bg-2) 30%, transparent);
-	--glass-pop: color-mix(in oklab, var(--bg-2) 82%, transparent);
-	--glass-blur: 22px;
-	/* 壁纸上的暗角遮罩：中间透一点，四周压暗，亮色壁纸也不发灰 */
-	--scrim: radial-gradient(130% 100% at 50% 35%, rgb(10 11 15 / 0.5), rgb(10 11 15 / 0.86));
+	/* 玻璃强度：--look-o（面板不透明度 0–1）和 --look-blur 由 applyAppearance 写到 <html> 上，
+	   取值是用户自己调的，没调就用站点默认。壁纸关闭时退回实心（见 data-wallpaper='off'） */
+	--look-o: 0.6;
+	--look-blur: 12px;
+	--glass-0: color-mix(in oklab, var(--bg-0) calc(var(--look-o) * 72%), transparent);
+	--glass-1: color-mix(in oklab, var(--bg-1) calc(var(--look-o) * 100%), transparent);
+	--glass-2: color-mix(in oklab, var(--bg-2) calc(var(--look-o) * 40%), transparent);
+	/* 弹层和对话框要读字，不随面板一起变得太透 */
+	--glass-pop: color-mix(in oklab, var(--bg-2) calc(max(var(--look-o), 0.82) * 100%), transparent);
+	--glass-blur: var(--look-blur);
+	/* 壁纸上的暗角遮罩：中间透一点，四周压暗；也跟着不透明度走 */
+	--scrim: radial-gradient(
+		130% 100% at 50% 35%,
+		rgb(10 11 15 / calc(0.12 + 0.5 * var(--look-o))),
+		rgb(10 11 15 / calc(0.3 + 0.7 * var(--look-o)))
+	);
 
 	--brand: #7f77dd;
 	--speak: #1d9e75;
@@ -75,9 +83,12 @@
 	--text-2: #4b4f5a;
 	--text-3: #767b86;
 
-	--glass-1: color-mix(in oklab, var(--bg-1) 74%, transparent);
-	--glass-2: color-mix(in oklab, var(--bg-2) 45%, transparent);
-	--scrim: radial-gradient(130% 100% at 50% 35%, rgb(240 242 246 / 0.35), rgb(240 242 246 / 0.75));
+	--glass-2: color-mix(in oklab, var(--bg-2) calc(var(--look-o) * 60%), transparent);
+	--scrim: radial-gradient(
+		130% 100% at 50% 35%,
+		rgb(240 242 246 / calc(0.08 + 0.36 * var(--look-o))),
+		rgb(240 242 246 / calc(0.25 + 0.65 * var(--look-o)))
+	);
 }
 
 /* 关掉壁纸：玻璃面退回实心，不再做模糊 */
@@ -193,8 +204,8 @@
 	[data-slot='context-menu-content'],
 	[data-slot='context-menu-sub-content'],
 	[data-slot='select-content'] {
-		-webkit-backdrop-filter: blur(28px) saturate(1.6);
-		backdrop-filter: blur(28px) saturate(1.6);
+		-webkit-backdrop-filter: blur(calc(var(--glass-blur) + 6px)) saturate(1.6);
+		backdrop-filter: blur(calc(var(--glass-blur) + 6px)) saturate(1.6);
 		box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.55);
 	}
 }

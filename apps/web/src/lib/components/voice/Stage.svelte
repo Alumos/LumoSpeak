@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Maximize, MicOff, Minimize2, VolumeX } from '@lucide/svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { volumeOf } from '#lib/audio/volumes.svelte.js';
 	import Avatar from './Avatar.svelte';
 	import PeerMenu from './PeerMenu.svelte';
@@ -13,7 +14,11 @@
 
 	const sharers = $derived(voice.peers.filter((p) => p.screen));
 	const n = $derived(voice.peers.length + sharers.length);
-	const cols = $derived(n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4);
+	// 手机竖屏两列更舒展，人多到 10 个才换三列
+	const narrow = new MediaQuery('max-width: 639px');
+	const cols = $derived(
+		n <= 1 ? 1 : narrow.current ? (n <= 9 ? 2 : 3) : n <= 4 ? 2 : n <= 9 ? 3 : 4
+	);
 	const reconnecting = $derived(voice.phase === 'reconnecting');
 
 	let focus = $state<string | null>(null);
@@ -125,7 +130,7 @@
 		</div>
 	{:else}
 		<div
-			class="grid h-full content-center gap-3 overflow-y-auto p-6"
+			class="grid h-full content-center gap-3 overflow-y-auto p-6 max-[639px]:p-4"
 			style:grid-template-columns="repeat({cols}, minmax(0, 1fr))"
 		>
 			{#each sharers as p (p.screen!.key)}
@@ -152,7 +157,7 @@
 				<PeerMenu identity={p.identity} name={p.name} enabled={!p.isLocal} canKick={canKick(p)}>
 					<div
 						class={[
-							'group relative mx-auto flex aspect-[4/3] w-full max-w-[400px] flex-col items-center justify-center gap-4 rounded-card border border-line bg-glass-1 glass transition-[border-color,box-shadow] duration-100',
+							'group relative mx-auto flex aspect-[4/3] w-full max-w-[400px] flex-col items-center justify-center gap-4 rounded-card border border-line bg-glass-1 glass transition-[border-color,box-shadow] duration-100 max-[639px]:gap-2.5',
 							speaking
 						]}
 						{@attach level(() => voice.levelOf(p.identity, p.isLocal))}
@@ -161,9 +166,14 @@
 							class="rounded-full"
 							style="box-shadow: 0 0 0 calc(var(--lvl, 0) * 12px) color-mix(in oklab, var(--speak) 35%, transparent)"
 						>
-							<Avatar name={p.name} class="size-20 text-3xl" />
+							<Avatar
+								name={p.name}
+								class="size-20 text-3xl max-[639px]:size-14 max-[639px]:text-2xl"
+							/>
 						</span>
-						<span class="flex max-w-[90%] items-center gap-1.5 text-base font-medium">
+						<span
+							class="flex max-w-[90%] items-center gap-1.5 text-base font-medium max-[639px]:text-sm"
+						>
 							<span class="truncate">{p.name}</span>
 							{@render badges(p)}
 						</span>

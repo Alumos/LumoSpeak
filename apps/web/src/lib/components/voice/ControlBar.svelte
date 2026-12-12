@@ -39,7 +39,9 @@
 	<div
 		class="flex w-full max-w-[880px] items-center justify-between gap-2 rounded-[20px] bg-glass-1 p-2 shadow-[0_18px_40px_-20px_rgb(0_0_0/0.7)] ring-1 ring-line glass max-[639px]:rounded-none max-[639px]:shadow-none"
 	>
-		<div class="flex min-w-0 items-center gap-1 overflow-x-auto">
+		<div
+			class="flex min-w-0 items-center gap-1 overflow-x-auto max-[639px]:flex-1 max-[639px]:justify-between max-[639px]:gap-0 max-[639px]:[&>button]:size-9"
+		>
 			<IconButton
 				label={voice.micMuted ? '打开麦克风' : '关闭麦克风'}
 				class={voice.micMuted ? on.danger : ''}
@@ -79,7 +81,7 @@
 		</div>
 		<IconButton
 			label="断开"
-			class="w-14 shrink-0 bg-danger text-white hover:bg-danger/85 hover:text-white"
+			class="w-14 shrink-0 bg-danger text-white hover:bg-danger/85 hover:text-white max-[639px]:w-11"
 			disabled={!inRoom}
 			onclick={() => void voice.leave()}
 		>

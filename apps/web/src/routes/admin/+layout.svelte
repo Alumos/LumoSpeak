@@ -15,6 +15,15 @@
 	import Backdrop from '#lib/components/shell/Backdrop.svelte';
 
 	let { children }: LayoutProps = $props();
+	let nav = $state<HTMLElement>();
+
+	// 窄屏上导航横向滚动：当前页滚到中间，免得停在边上只露半个
+	$effect(() => {
+		void page.url.pathname;
+		nav
+			?.querySelector('[aria-current=page]')
+			?.scrollIntoView({ block: 'nearest', inline: 'center' });
+	});
 
 	const items = [
 		{ href: '/admin', label: '概览', icon: Gauge },
@@ -35,7 +44,8 @@
 	class="grid h-full grid-cols-[224px_1fr] bg-glass-0 max-[767px]:grid-cols-1 max-[767px]:grid-rows-[auto_1fr]"
 >
 	<nav
-		class="flex flex-col gap-0.5 p-3 max-[767px]:flex-row max-[767px]:overflow-x-auto"
+		bind:this={nav}
+		class="flex flex-col gap-0.5 p-3 max-[767px]:[scrollbar-width:none] max-[767px]:flex-row max-[767px]:overflow-x-auto"
 		aria-label="管理后台"
 	>
 		<a href={resolve('/')} class={[link, 'mb-4 max-[767px]:mb-0']}>

@@ -39,6 +39,8 @@ settings       (key PRIMARY KEY, value)
                -- message_retention_days(180), image_retention_days(30), temp_channel_hours(24),
                -- media_quota_mb(1024), image_max_kb(300), sound_clips_per_space(60),
                -- temp_room_idle_minutes(30), session_ttl_days(30), backup_keep(7)
+               -- 外观：wallpaper(true，房间背景图总开关), wallpaper_url(空 = 默认 api.paugram.com/wallpaper/，
+               -- 只收 https，≤512 字符，不能带账号密码和 #), glass_blur(12，0–40 px), glass_opacity(60，10–100 %)
 settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设置修改记录
 ```
 
@@ -81,7 +83,7 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/session` | 当前身份（成员 / 访客 / 匿名）、csrf、`setup_required`（站点是否还没有站长）、`registration`（`invite` 默认 / `open` / `closed`，来自 settings 表的 `registration_mode`）、`image_max_kb`、`icp`（备案号，有值时返回，未登录也返回，登录页底部显示并链接到 beian.miit.gov.cn） |
+| GET | `/session` | 当前身份（成员 / 访客 / 匿名）、csrf、`setup_required`（站点是否还没有站长）、`registration`（`invite` 默认 / `open` / `closed`，来自 settings 表的 `registration_mode`）、`image_max_kb`、`icp`（备案号，有值时返回，未登录也返回，登录页底部显示并链接到 beian.miit.gov.cn）、`look`（`{wallpaper, wallpaper_url, glass_blur, glass_opacity}`，站点外观默认值，未登录也返回） |
 | POST | `/setup` | `{token, username, display_name?, password}`：用初始化令牌创建站长并登录；已有站长时返回 409 |
 | POST | `/auth/register` | `{username, display_name, password, invite?}`：邀请码不区分大小写、忽略空格和横线，使用次数在同一事务里原子扣减；注册后自动加入站点上的所有社区 |
 | GET | `/invites` | 邀请码列表（站长和管理员） |
@@ -219,7 +221,7 @@ lumo-server 进程内的定时任务，不依赖外部 cron：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/admin/settings` | 全部设置：`registration_mode`、`temp_channel_hours`、`guest_default_perms`、`message_retention_days`、`temp_room_idle_minutes`、`session_ttl_days`、`backup_keep` |
+| GET | `/api/admin/settings` | 全部设置：`registration_mode`、`temp_channel_hours`、`guest_default_perms`、`message_retention_days`、`temp_room_idle_minutes`、`session_ttl_days`、`backup_keep`、`wallpaper`、`wallpaper_url`、`glass_blur`、`glass_opacity` 等（完整字段见上方 settings 表） |
 | GET | `/api/admin/storage` | `{settings, usage:{messages, sessions, guests, join_codes, invites, users, backups}, db_bytes, data_bytes, disk_free, disk_total}` |
 | POST | `/api/admin/storage/preview` | `{settings}`（可只给部分字段）→ `{messages, message_bytes, sessions, backups, backup_bytes, confirm_token?}`，只计算不删除；会删数据时才有 `confirm_token` |
 | PATCH | `/api/admin/settings` | `{settings, confirm_token?}`，没给的字段保持不变；会删除数据时必须带上 preview 返回的 `confirm_token`（HMAC 绑定这组新设置，进程重启后失效），否则 409 `confirm_required`；保存后立即清理一次，返回 `{settings, changes, cleaned}` |

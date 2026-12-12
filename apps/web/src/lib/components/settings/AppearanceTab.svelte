@@ -1,12 +1,17 @@
 <script lang="ts">
-	import { Check } from '@lucide/svelte';
+	import { Check, RotateCcw } from '@lucide/svelte';
 	import Segmented from '#lib/components/shell/Segmented.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import Row from './Row.svelte';
+	import LookSlider from './LookSlider.svelte';
 	import {
 		ACCENTS,
+		BLUR_RANGE,
+		OPACITY_RANGE,
 		appearance,
 		applyAppearance,
+		glassBlur,
+		glassOpacity,
 		type Theme
 	} from '#lib/stores/appearance.svelte.js';
 
@@ -20,6 +25,20 @@
 		applyAppearance(true);
 	};
 </script>
+
+{#snippet reset(on: boolean, clear: () => void)}
+	<button
+		class={[
+			'grid size-7 place-items-center rounded-md text-text-3 hover:bg-bg-3 hover:text-text-1',
+			!on && 'invisible'
+		]}
+		aria-label="跟随站点"
+		title="跟随站点"
+		onclick={clear}
+	>
+		<RotateCcw class="size-3.5" />
+	</button>
+{/snippet}
 
 <Row label="主题">
 	<Segmented
@@ -48,3 +67,25 @@
 <Row label="房间壁纸">
 	<Switch checked={appearance.wallpaper} onCheckedChange={(v: boolean) => set({ wallpaper: v })} />
 </Row>
+{#if appearance.wallpaper}
+	<Row label="毛玻璃模糊">
+		<LookSlider
+			label="毛玻璃模糊"
+			value={glassBlur()}
+			range={BLUR_RANGE}
+			unit="px"
+			onchange={(v: number) => set({ blur: v })}
+		/>
+		{@render reset(appearance.blur !== null, () => set({ blur: null }))}
+	</Row>
+	<Row label="面板不透明度">
+		<LookSlider
+			label="面板不透明度"
+			value={glassOpacity()}
+			range={OPACITY_RANGE}
+			unit="%"
+			onchange={(v: number) => set({ opacity: v })}
+		/>
+		{@render reset(appearance.opacity !== null, () => set({ opacity: null }))}
+	</Row>
+{/if}

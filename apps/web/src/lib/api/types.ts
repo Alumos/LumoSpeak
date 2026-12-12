@@ -14,6 +14,18 @@ export interface SessionInfo {
 	registration: 'invite' | 'open' | 'closed';
 	image_max_kb?: number;
 	icp?: string;
+	look?: SiteLook;
+}
+
+/** 站点级外观默认值：背景图来源和毛玻璃强度 */
+export interface SiteLook {
+	wallpaper: boolean;
+	/** 空 = 默认接口 */
+	wallpaper_url: string;
+	/** px */
+	glass_blur: number;
+	/** % */
+	glass_opacity: number;
 }
 
 export interface Space {
@@ -96,6 +108,10 @@ export interface SiteSettings {
 	image_max_kb: number;
 	icp: string;
 	temp_channel_hours: number;
+	wallpaper: boolean;
+	wallpaper_url: string;
+	glass_blur: number;
+	glass_opacity: number;
 	message_retention_days: number;
 	temp_room_idle_minutes: number;
 	session_ttl_days: number;
