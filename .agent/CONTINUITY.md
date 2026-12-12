@@ -127,3 +127,4 @@
 - 2026-12-09T14:45Z [TOOL] M2 代码完成、全部检查通过；未验证：浏览器内成员房间页/关闭房间/登录页卡片（被权限框中断）、VPS 上 ≤20 秒进房验收。
 - 2026-12-12T00:46+08:00 [TOOL] 网易云点歌 + 音乐面板完成（未提交）：make check 全绿（42 个前端测试；bot ncm/dj、server TestM4Bot 扩展）。浏览器验证：后台扫码页生成二维码并轮询、迷你播放条、完整面板、真实网易云搜索、VIP 报错、粘贴歌单分享文案（本机 Bot 进房因回环 ICE 超时，前端得到“Bot 没能进入房间”且不卡住）、手机宽度。未验证：真实扫码登录与会员歌播放、Bot 在 LiveKit 房间里实际出声（需 VPS / CI bot-live）。
 - 2026-12-12T23:36+08:00 [TOOL] 掉线修复 + 内存优化完成（未提交）：意外断开自动重进；全页共用一个 48 kHz AudioContext（lib/audio/context.ts，空闲 suspend）；麦克风按持有者计数释放（holdMic，试音页后台 30 秒放手）、ensureMic 并发只建一次；闭麦/PTT 未按下时跳过 RNNoise；电平共用一个 rAF 且值不变不写；说话光环改 transform；`.glass .glass` 去模糊；壁纸缓存最多 3 张。web lint/check/43 测试全绿；docs/02、03 已更新。未验证：真实 Edge 冻结、真人多人通话下的听感与 GPU 占用。
+- 2026-12-12T23:53+08:00 [TOOL] v0.4.1 发布：92fd29e（Edge 掉线自动重进 + 内存/CPU 优化）、1f532f1 Prepare v0.4.1（README 版本行、compose.1panel 三处镜像），标签 v0.4.1（轻量标签，v0.4.0 是附注标签），ci 与 release 全绿，GHCR 两个镜像均有 v0.4.1，GitHub Release 附 compose.1panel.yaml。待 VPS 升级后看 Edge 用户离开原因与自动重进。
