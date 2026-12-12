@@ -64,6 +64,7 @@
 - 2026-12-12T09:50+08:00 [USER] 毛玻璃太重、背景图看不清：要求玻璃强度可调（用户 + 站点默认）、背景图接口站长可配/可关。
 - 2026-12-12T09:50+08:00 [TOOL] 实现（未提交）：settings 新增 wallpaper / wallpaper_url（只收 https）/ glass_blur(12) / glass_opacity(60)，经 /api/session 的 look 下发；layout.css 玻璃色与暗角由 --look-o、--look-blur 推导；appearance 新增 blur/opacity（null = 跟随站点，localStorage）；外观页与后台“站点设置 → 外观”加滑块（LookSlider），后台拖动整页预览。顺带修 Backdrop 竞态：首屏 key 'home'→社区 id 两张图都在 900ms 内加载完时会互相删掉，导致背景不显示。
 - 2026-12-12T10:20+08:00 [TOOL] 手机适配检查（375×812，未提交）：修主页网格两个 max-[639px]:grid-cols 同时生效导致进文字频道后主区被挤进 72px 列、主列 1fr 被 Dock 最小宽度撑到 384px（右侧被裁）→ minmax(0,1fr) 二选一；Dock 手机上按钮 36px 均匀铺开、断开键 44px、“设置”换成“频道”（语音中回频道列表不断开，browsing 状态）；舞台手机 9 人内两列、头像 56px；外观滑块窄屏 96px；改密码表单换行；后台导航隐藏滚动条并把当前页滚到中间；操作记录两行排版。未验证：真实房间里的房间聊天浮层、音乐面板、访客 /r/ 页（本机无 LiveKit、无口令）。
+- 2026-12-12T11:05+08:00 [TOOL] v0.4.0 发布：4a5b6cd（毛玻璃可调、背景图来源、手机适配）、982e7ae Prepare v0.4.0（README、compose.1panel 三处镜像），标签 v0.4.0；ci 与 release 成功，GHCR 两个镜像均有 v0.4.0，GitHub Release 附 compose.1panel.yaml。包含 v0.3.0 之后的 UI 改版（e392ab2）与网易云点歌（d3bdfdb）。无数据库变更。待 VPS 上验收：手机上真实房间的聊天浮层、音乐面板、访客页。
 
 ## [DISCOVERIES]
 - 2026-12-09T12:07Z [ASSUMPTION] 浏览器失焦无法捕获全局热键 → 网页版默认语音激活，按键说话需 M6 Tauri 桌面壳。
