@@ -123,3 +123,23 @@ describe('lumo-gate with rnnoise', () => {
 		expect(out[out.length - 1]).toBeCloseTo(0.25, 6);
 	});
 });
+
+describe('gate skips RNNoise while closed', () => {
+	it('does not run the model when muted or PTT is released', () => {
+		const p = new Processor() as Gate & { muted: boolean; ptt: boolean };
+		let calls = 0;
+		p.rn = { process: () => (calls++, 0) };
+		p.rnnoise = true;
+		const sig = new Float32Array(4800).fill(0.1);
+		p.muted = true;
+		run(p, sig);
+		p.muted = false;
+		p.mode = 'ptt';
+		p.ptt = false;
+		run(p, sig);
+		expect(calls).toBe(0);
+		p.ptt = true;
+		run(p, sig);
+		expect(calls).toBeGreaterThan(0);
+	});
+});

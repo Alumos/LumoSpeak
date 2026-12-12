@@ -147,7 +147,12 @@ class LumoGate extends AudioWorkletProcessor {
 			output.fill(0);
 			return true;
 		}
-		const useRn = this.rnnoise && this.rn;
+		// 闭麦、按键说话没按下时门一定关着，RNNoise 白算：跳过，只算电平。
+		// 重新开门时清掉延迟队列，免得把关门前的旧声音放出去（门有 RAMP 渐入，不会爆音）
+		const gated = this.muted || (this.mode === 'ptt' && !this.ptt);
+		const useRn = this.rnnoise && this.rn && !gated;
+		if (useRn && !this.rnWarm) this.reset();
+		this.rnWarm = useRn;
 		if (useRn) input = this.denoise(input);
 
 		let sum = 0;

@@ -162,10 +162,12 @@
 						]}
 						{@attach level(() => voice.levelOf(p.identity, p.isLocal))}
 					>
-						<span
-							class="rounded-full"
-							style="box-shadow: 0 0 0 calc(var(--lvl, 0) * 12px) color-mix(in oklab, var(--speak) 35%, transparent)"
-						>
+						<span class="relative isolate rounded-full">
+							<!-- 说话光环：只改 transform，合成器直接缩放，不重绘卡片、不重算毛玻璃 -->
+							<span
+								class="absolute inset-0 -z-10 rounded-full will-change-transform"
+								style="background: color-mix(in oklab, var(--speak) 35%, transparent); transform: scale(calc(1 + var(--lvl, 0) * 0.3)); opacity: min(1, calc(var(--lvl, 0) * 8))"
+							></span>
 							<Avatar
 								name={p.name}
 								class="size-20 text-3xl max-[639px]:size-14 max-[639px]:text-2xl"

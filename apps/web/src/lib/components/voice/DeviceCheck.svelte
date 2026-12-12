@@ -71,6 +71,22 @@
 					: '找不到可用的麦克风';
 		}
 	}
+	// 显示期间持有麦克风；页面转到后台 30 秒后放手（不在语音里时麦克风随之关闭），回到前台再拿
+	let release: (() => void) | null = voice.holdMic();
+	let hideTimer: ReturnType<typeof setTimeout> | undefined;
+	function onVisibility() {
+		clearTimeout(hideTimer);
+		if (document.hidden) {
+			hideTimer = setTimeout(() => {
+				release?.();
+				release = null;
+			}, 30_000);
+		} else if (!release) {
+			release = voice.holdMic();
+			void init();
+		}
+	}
+	document.addEventListener('visibilitychange', onVisibility);
 	void init();
 
 	async function setMic(id: string) {
@@ -140,7 +156,12 @@
 		setTimeout(() => rec.state === 'recording' && rec.stop(), 3000);
 	}
 
-	onDestroy(() => player?.pause());
+	onDestroy(() => {
+		player?.pause();
+		document.removeEventListener('visibilitychange', onVisibility);
+		clearTimeout(hideTimer);
+		release?.();
+	});
 </script>
 
 <svelte:window onkeydown={captureKey} />

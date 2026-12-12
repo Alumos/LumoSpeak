@@ -3,6 +3,7 @@
 import gateUrl from './gate-worklet.js?url';
 import rnnoiseUrl from '@jitsi/rnnoise-wasm/dist/rnnoise.wasm?url';
 import type { Denoise, SpeakMode } from './prefs.svelte.js';
+import { addWorklet, audioCtx, wakeAudio } from './context.js';
 
 export interface MicOptions {
 	deviceId?: string;
@@ -38,8 +39,8 @@ export class MicGraph {
 	}
 
 	static async create(opts: MicOptions): Promise<MicGraph> {
-		const ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 });
-		await ctx.audioWorklet.addModule(gateUrl);
+		const ctx = audioCtx();
+		await addWorklet(gateUrl);
 		const node = new AudioWorkletNode(ctx, 'lumo-gate', {
 			numberOfInputs: 1,
 			numberOfOutputs: 1,
@@ -94,14 +95,17 @@ export class MicGraph {
 		this.raw = stream;
 		this.source = this.ctx.createMediaStreamSource(stream);
 		this.source.connect(this.node);
-		if (this.ctx.state === 'suspended') await this.ctx.resume();
+		await wakeAudio();
 	}
 
-	async close() {
+	/** 释放麦克风；共用的 AudioContext 不关，只断开自己的节点。 */
+	close() {
 		this.source?.disconnect();
 		this.raw?.getTracks().forEach((t) => t.stop());
+		this.raw = undefined;
 		this.track?.stop();
-		await this.ctx.close();
+		this.node.port.onmessage = null;
+		this.node.disconnect();
 	}
 }
 

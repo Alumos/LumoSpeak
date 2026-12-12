@@ -1,5 +1,6 @@
 // 音乐闪避（docs/02 §8）：有人说话时 Bot 音量平滑降到 25%，停止说话 800 ms 后恢复。
 // 说话检测在本地做：LiveKit 服务端下发的 audioLevel 间隔太长，达不到 200 ms 内压低。
+import { audioCtx, wakeAudio } from './context.js';
 export const DUCK_LEVEL = 0.25;
 export const DUCK_HOLD_MS = 800;
 const DOWN_MS = 150; // 压低用时
@@ -31,9 +32,8 @@ export class Ducker {
 	}
 }
 
-/** 给每条远端人声挂一个 AnalyserNode，共用一个 AudioContext。 */
+/** 给每条远端人声挂一个 AnalyserNode，挂在全页共用的 AudioContext 上。 */
 export class SpeechMeter {
-	private ctx: AudioContext | null = null;
 	private nodes = new Map<
 		string,
 		{ src: MediaStreamAudioSourceNode; an: AnalyserNode; who: string }
@@ -42,10 +42,10 @@ export class SpeechMeter {
 
 	add(key: string, who: string, track: MediaStreamTrack) {
 		this.remove(key);
-		this.ctx ??= new AudioContext();
-		if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
-		const src = this.ctx.createMediaStreamSource(new MediaStream([track]));
-		const an = new AnalyserNode(this.ctx, { fftSize: 512 });
+		const ctx = audioCtx();
+		void wakeAudio();
+		const src = ctx.createMediaStreamSource(new MediaStream([track]));
+		const an = new AnalyserNode(ctx, { fftSize: 512 });
 		src.connect(an);
 		this.nodes.set(key, { src, an, who });
 	}
@@ -70,7 +70,5 @@ export class SpeechMeter {
 	close() {
 		this.nodes.forEach((n) => n.src.disconnect());
 		this.nodes.clear();
-		void this.ctx?.close().catch(() => {});
-		this.ctx = null;
 	}
 }

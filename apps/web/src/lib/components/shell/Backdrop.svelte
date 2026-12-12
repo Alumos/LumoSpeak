@@ -9,7 +9,17 @@
 	function imageFor(api: string, key: string) {
 		const id = `${api}\n${key}`;
 		let img = cache.get(id);
-		if (!img) {
+		if (img) {
+			cache.delete(id); // 挪到最近使用
+			cache.set(id, img);
+		} else {
+			// 每张解码后的壁纸占几 MB 到几十 MB：只留最近 3 张，更早的清掉 src 让浏览器释放
+			for (const [k, old] of cache) {
+				if (cache.size < 3) break;
+				if (old.isConnected) continue;
+				old.removeAttribute('src');
+				cache.delete(k);
+			}
 			img = new Image();
 			img.alt = '';
 			img.decoding = 'async';
@@ -59,7 +69,9 @@
 	};
 </script>
 
-<div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-bg-0" aria-hidden="true">
+<!-- absolute 而不是 fixed：文档本身不滚动（滚动都在内部容器），fixed 会被根滚动层提升成独立合成层，
+	还连带整页内容多一块全屏层（实测 2042×1380 下两块共 21 MB 显存） -->
+<div class="pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-bg-0" aria-hidden="true">
 	<div class={['aurora absolute inset-0', live && 'live']}></div>
 	{#if appearance.wallpaper && site.wallpaper}
 		<div

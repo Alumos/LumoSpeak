@@ -17,6 +17,7 @@ import { MicGraph } from '#lib/audio/mic.js';
 import { denoise, prefs } from '#lib/audio/prefs.svelte.js';
 import { setVolume, volumeOf } from '#lib/audio/volumes.svelte.js';
 import { Ducker, SpeechMeter } from '#lib/audio/duck.js';
+import { audioCtx, sleepAudio, wakeAudio } from '#lib/audio/context.js';
 
 export const DJ_IDENTITY = 'bot:dj';
 
@@ -146,8 +147,7 @@ class VoiceSession {
 	private room: Room | null = null;
 	private pub: LocalTrackPublication | null = null;
 	private audioBox: HTMLElement | null = null;
-	// 远端声音走自己的 AudioContext，每路插一个 StereoPannerNode 做左右声像（docs/02 §5.5）
-	private actx: AudioContext | null = null;
+	// 远端声音走全页共用的 AudioContext，每路插一个 StereoPannerNode 做左右声像（docs/02 §5.5）
 	private panners = new Map<string, { node: StereoPannerNode; identity: string }>();
 	private statsTimer: ReturnType<typeof setInterval> | undefined;
 	private mutedBeforeDeafen = false;
@@ -220,17 +220,59 @@ class VoiceSession {
 		return api<RtcToken>('POST', path);
 	}
 
-	/** 确保麦克风音频图存在（试音页和进房共用）。 */
+	private micP: Promise<MicGraph> | null = null;
+	private micHolds = 0;
+	private micIdleTimer: ReturnType<typeof setTimeout> | undefined;
+
+	/** 确保麦克风音频图存在（试音页和进房共用）。并发调用共用同一次创建，不会开两路麦克风。 */
 	async ensureMic(): Promise<MicGraph> {
-		if (!this.mic) {
-			this.mic = await MicGraph.create({
-				deviceId: prefs.micId || undefined,
-				denoise: denoise(),
-				mode: prefs.mode,
-				threshold: prefs.threshold
-			});
-		}
-		return this.mic;
+		if (this.mic) return this.mic;
+		this.micP ??= MicGraph.create({
+			deviceId: prefs.micId || undefined,
+			denoise: denoise(),
+			mode: prefs.mode,
+			threshold: prefs.threshold
+		}).then(
+			(m) => {
+				this.mic = m;
+				this.micP = null;
+				this.releaseMicSoon(); // 创建期间所有人都放手了
+				return m;
+			},
+			(e: unknown) => {
+				this.micP = null;
+				throw e;
+			}
+		);
+		return this.micP;
+	}
+
+	/**
+	 * 试音页这类界面在显示期间持有麦克风，返回放手函数。
+	 * 没人持有、也不在语音里时释放麦克风并停掉音频线程（系统的麦克风指示灯随之熄灭）。
+	 */
+	holdMic(): () => void {
+		this.micHolds++;
+		clearTimeout(this.micIdleTimer);
+		let held = true;
+		return () => {
+			if (!held) return;
+			held = false;
+			this.micHolds--;
+			this.releaseMicSoon();
+		};
+	}
+
+	/** 稍等一下再判断：离开语音后试音页马上会重新持有，避免关了又开。 */
+	private releaseMicSoon() {
+		clearTimeout(this.micIdleTimer);
+		this.micIdleTimer = setTimeout(() => {
+			if (this.micHolds > 0 || this.target || this.phase !== 'idle' || !this.mic) return;
+			const m = this.mic;
+			this.mic = null;
+			m.close();
+			sleepAudio();
+		}, 1000);
 	}
 
 	/** 进入常驻语音频道。 */
@@ -242,13 +284,14 @@ class VoiceSession {
 	 * 进入一个房间。key 标识当前所在位置（频道 ID 或 code:<口令>），
 	 * tokenPath 是签发 LiveKit 令牌的接口（成员、凭口令的成员、访客各不相同）。
 	 */
-	async connect(key: string, tokenPath: string, spaceId: string | null = null) {
-		if (this.channelId === key && this.phase !== 'idle') return;
+	async connect(key: string, tokenPath: string, spaceId: string | null = null, retry = 0) {
+		if (!retry && this.channelId === key && this.phase !== 'idle') return;
 		const t0 = performance.now();
 		void this.leave(); // 旧房间在后台断开，不等它
 		const seq = ++this.joinSeq;
+		this.target = { key, tokenPath, spaceId };
 		this.error = '';
-		this.phase = 'connecting';
+		this.phase = retry ? 'reconnecting' : 'connecting';
 		this.channelId = key;
 		this.spaceId = spaceId;
 		this.reportStats = !tokenPath.startsWith('/guest');
@@ -258,9 +301,9 @@ class VoiceSession {
 			if (seq !== this.joinSeq) return;
 			this.selfId = tok.identity;
 			this.roomName = tok.room;
-			this.actx ??= new AudioContext({ latencyHint: 'interactive' });
+			void wakeAudio();
 			const room = new Room({
-				webAudioMix: { audioContext: this.actx }, // 用 GainNode 播放远端声音，单人音量才能超过 100%
+				webAudioMix: { audioContext: audioCtx() }, // 用 GainNode 播放远端声音，单人音量才能超过 100%
 				adaptiveStream: false,
 				dynacast: true, // 没人看的屏幕共享清晰度层不发，省上行
 				disconnectOnPageLeave: true
@@ -298,13 +341,53 @@ class VoiceSession {
 			this.statsTimer = setInterval(() => void this.pollStats(), 2000);
 		} catch (e) {
 			if (seq !== this.joinSeq) return;
+			// 重进时网络还没恢复就接着等；接口明确拒绝（频道删了、没权限）才放弃
+			const refused = e instanceof ApiError && e.status >= 400 && e.status < 500;
+			if (retry && !refused) {
+				this.rejoinLater(retry + 1);
+				return;
+			}
 			await this.leave();
 			this.error = joinError(e);
 		}
 	}
 
-	/** 立即复位状态，最后才等旧房间断开，所以切频道时可以不等它。 */
+	private target: { key: string; tokenPath: string; spaceId: string | null } | null = null;
+	private rejoinTimer: ReturnType<typeof setTimeout> | undefined;
+
+	/**
+	 * 不是自己点的断开（Edge 睡眠标签页冻结时 livekit-client 会主动断开、网络断了重连失败）：
+	 * 复位后按 1、2、4…15 秒退避重进原来的房间。页面冻结期间计时器不走，解冻后马上补上。
+	 */
+	private rejoinLater(attempt: number) {
+		const t = this.target;
+		if (!t) return;
+		void this.reset();
+		this.target = t;
+		this.channelId = t.key; // 界面保持在原频道，显示"重连中"
+		this.spaceId = t.spaceId;
+		this.phase = 'reconnecting';
+		const seq = ++this.joinSeq; // 还在进行中的旧 connect 看到序号变了会自己退出
+		const go = () => {
+			removeEventListener('online', go);
+			clearTimeout(this.rejoinTimer);
+			if (seq === this.joinSeq && this.target === t)
+				void this.connect(t.key, t.tokenPath, t.spaceId, attempt);
+		};
+		this.rejoinTimer = setTimeout(go, Math.min(1000 * 2 ** (attempt - 1), 15_000));
+		addEventListener('online', go, { once: true });
+	}
+
+	/** 用户主动离开：不再自动重进。 */
 	async leave() {
+		this.target = null;
+		clearTimeout(this.rejoinTimer);
+		this.releaseMicSoon();
+		await this.reset();
+	}
+
+	/** 立即复位状态，最后才等旧房间断开，所以切频道时可以不等它。 */
+	private async reset() {
 		clearInterval(this.statsTimer);
 		clearInterval(this.duckTimer);
 		this.duckTimer = undefined;
@@ -479,8 +562,8 @@ class VoiceSession {
 					refresh();
 					return;
 				}
-				if (this.actx && track.sid && track instanceof RemoteAudioTrack) {
-					const node = new StereoPannerNode(this.actx, {
+				if (track.sid && track instanceof RemoteAudioTrack) {
+					const node = new StereoPannerNode(audioCtx(), {
 						pan: volumeOf(participant.identity).p ?? 0
 					});
 					track.setWebAudioPlugins([node]);
@@ -528,10 +611,18 @@ class VoiceSession {
 				}
 			)
 			.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
+				// 自己 leave() 时已先把 this.room 置空，走到这里的都不是用户主动离开
 				if (this.room !== room) return;
-				void this.leave();
 				if (reason === DisconnectReason.PARTICIPANT_REMOVED) this.error = '你被移出了房间';
-				else if (reason === DisconnectReason.ROOM_DELETED) this.error = '房间已经关闭';
+				else if (
+					reason === DisconnectReason.ROOM_DELETED ||
+					reason === DisconnectReason.ROOM_CLOSED
+				)
+					this.error = '房间已经关闭';
+				else if (reason === DisconnectReason.DUPLICATE_IDENTITY)
+					this.error = '你在别的页面进了同一个房间';
+				else return this.rejoinLater(1);
+				void this.leave();
 			})
 			.on(RoomEvent.ConnectionStateChanged, (s: ConnectionState) => {
 				if (!mine()) return;

@@ -194,6 +194,13 @@
 	backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
 }
 
+/* 毛玻璃里面再套毛玻璃：背后已经是模糊过的，再糊一遍几乎看不出来，
+   却要多一整块合成层和一次模糊。内层只留半透明底色。 */
+.glass .glass {
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+
 /* shadcn 弹层统一毛玻璃（不改 ui/ 目录里的上游组件） */
 @layer components {
 	[data-slot='dialog-content'],

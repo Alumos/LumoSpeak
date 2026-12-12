@@ -2,6 +2,7 @@
 import { api } from '#lib/api/client.js';
 import { prefs } from '#lib/audio/prefs.svelte.js';
 import { voice } from '#lib/rtc/session.svelte.js';
+import { audioCtx, wakeAudio } from '#lib/audio/context.js';
 
 export interface Clip {
 	id: string;
@@ -72,14 +73,10 @@ class SoundBoard {
 
 	private output(): { ctx: AudioContext; gain: GainNode } {
 		if (!this.ctx || !this.gain) {
-			this.ctx = new AudioContext({ latencyHint: 'interactive' });
+			this.ctx = audioCtx(); // 扬声器由房间统一设置（room.switchActiveDevice 作用在同一个 context 上）
 			this.gain = new GainNode(this.ctx, { gain: prefs.sfxVolume });
 			this.gain.connect(this.ctx.destination);
 		}
-		// 跟随选择的扬声器（浏览器支持时）
-		const sink = (this.ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> })
-			.setSinkId;
-		if (sink && prefs.speakerId) void sink.call(this.ctx, prefs.speakerId).catch(() => {});
 		return { ctx: this.ctx, gain: this.gain };
 	}
 
@@ -99,7 +96,7 @@ class SoundBoard {
 	private async play(id: string) {
 		if (voice.deafened || prefs.sfxVolume <= 0) return;
 		const { ctx, gain } = this.output();
-		if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+		await wakeAudio();
 		try {
 			const src = new AudioBufferSourceNode(ctx, { buffer: await this.buffer(ctx, id) });
 			src.connect(gain);

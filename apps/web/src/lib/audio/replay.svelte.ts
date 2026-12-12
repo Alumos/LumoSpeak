@@ -3,6 +3,7 @@
 import workletUrl from './replay-worklet.js?url';
 import { encodeWav } from './wav.js';
 import { muxOpus, type OpusPacket } from './ogg.js';
+import { addWorklet, audioCtx } from './context.js';
 import { voice } from '#lib/rtc/session.svelte.js';
 
 const RATE = 48000;
@@ -79,9 +80,9 @@ class Replay {
 
 	async start() {
 		if (this.ctx) return;
-		const ctx = new AudioContext({ sampleRate: RATE });
+		const ctx = audioCtx(); // 全页共用，固定 48 kHz（= RATE）
 		this.ctx = ctx;
-		await ctx.audioWorklet.addModule(workletUrl);
+		await addWorklet(workletUrl);
 		if (this.ctx !== ctx) return; // 加载期间已经关掉
 		const node = new AudioWorkletNode(ctx, 'lumo-replay', {
 			channelCount: 1,
@@ -114,7 +115,10 @@ class Replay {
 		this.untap = null;
 		this.srcs.forEach((s) => s.disconnect());
 		this.srcs.clear();
-		void this.ctx?.close().catch(() => {});
+		this.node?.disconnect();
+		this.remote?.disconnect();
+		this.local?.disconnect();
+		if (this.node) this.node.port.onmessage = null;
 		this.ctx = this.node = this.remote = this.local = null;
 		this.active = false;
 	}

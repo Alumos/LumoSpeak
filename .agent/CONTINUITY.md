@@ -114,6 +114,10 @@
 - 2026-12-12T00:30+08:00 [TOOL] body 自带背景色会盖住 -z-10 的 fixed 壁纸层（负 z-index 画在块级背景之前）→ 底色只放 html。浏览器面板 preview_start 仍因 macOS 权限无法在 Documents 下启动进程，改为 Bash 后台起 bin/lumo、vite、livekit 后用面板打开 localhost；本地进语音仍停在“连接中”（回环 ICE），舞台用 `import('/src/lib/rtc/session.svelte.ts')` 注入假 peers 验证。SvelteKit 3 的 replaceState 返回 Promise，需 void。
 - 2026-12-12T00:46+08:00 [TOOL] 网易云实测（本机，只读）：匿名 cloudsearch / song url v1 / v6 playlist / qrcode unikey 均正常；“周杰伦”前 20 首 3 首可播、17 首判为 vip_required；地址在 m701/m801.music.126.net；经 publicOnly 下载 + ffmpeg 转码读出 Opus 正常。register/anonimous（weapi）返回 code 400，匿名令牌拿不到但不影响上述接口 → 已删掉匿名注册。手动复测：LUMO_NCM_LIVE=1 go test -run 'TestLive' ./internal/ncm/ ./internal/dj/。
 
+- 2026-12-12T23:36+08:00 [TOOL] Edge 用户掉线：livekit-client 2.26.2 在 connect 后无条件监听 window `freeze` 并调用 disconnect()（不受 disconnectOnPageLeave 控制）；Edge 睡眠标签页/内存压力会冻结后台标签。旧代码 Disconnected 一律 leave() 不重进。已加 rejoinLater 退避重进（被踢/房间关闭/DUPLICATE_IDENTITY 除外），dev 下手动 emit Disconnected 验证通过；真实 Edge 冻结未实测（UNCONFIRMED，可在 VPS LiveKit 日志看离开原因是否 CLIENT_REQUEST_LEAVE）。
+- 2026-12-12T23:36+08:00 [TOOL] 内存/CPU 实测（ego-lite，1021×690@2x，生产构建，vite preview 4173）：合成层 6 块 42.8 MB → 4 块 21.4 MB（壁纸层 fixed→absolute 去掉两块全屏层）；页面占 GPU 进程内存约 98 → 62 MB（噪声大）；桌面空闲渲染进程 CPU 5.1% → 1.0%、音频服务 1.4% → 0%（旧代码试音页一闪即开麦并永不释放，RNNoise 常驻）。JS 堆仅约 10 MB，不是瓶颈。
+- 2026-12-12T23:36+08:00 [TOOL] 测量注意：rebuild 会让正在跑的 vite preview 崩（输出目录被清），需重启；ego 的 addScriptToEvaluateOnNewDocument 每次脚本都要重新注册（本轮有一次忘了，可能调用了真实 getUserMedia）；ego newPage 不会让原标签变 hidden，用页面内覆盖 document.hidden 模拟；合成音频不算采集，AudioContext 无用户激活时停在 suspended。
+
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。
 - 2026-12-09T13:33Z [TOOL] git init（分支 main），首次提交 40bd176（93 个文件，已确认无密钥/缓存/数据入库）；尚无远程仓库，未推送。
@@ -122,3 +126,4 @@
 - 2026-12-09T14:12Z [TOOL] M1 代码完成、全部检查通过；未验证：浏览器内两人同房实际通话（被麦克风权限框中断，等用户处理）、两城市 30 分钟验收。
 - 2026-12-09T14:45Z [TOOL] M2 代码完成、全部检查通过；未验证：浏览器内成员房间页/关闭房间/登录页卡片（被权限框中断）、VPS 上 ≤20 秒进房验收。
 - 2026-12-12T00:46+08:00 [TOOL] 网易云点歌 + 音乐面板完成（未提交）：make check 全绿（42 个前端测试；bot ncm/dj、server TestM4Bot 扩展）。浏览器验证：后台扫码页生成二维码并轮询、迷你播放条、完整面板、真实网易云搜索、VIP 报错、粘贴歌单分享文案（本机 Bot 进房因回环 ICE 超时，前端得到“Bot 没能进入房间”且不卡住）、手机宽度。未验证：真实扫码登录与会员歌播放、Bot 在 LiveKit 房间里实际出声（需 VPS / CI bot-live）。
+- 2026-12-12T23:36+08:00 [TOOL] 掉线修复 + 内存优化完成（未提交）：意外断开自动重进；全页共用一个 48 kHz AudioContext（lib/audio/context.ts，空闲 suspend）；麦克风按持有者计数释放（holdMic，试音页后台 30 秒放手）、ensureMic 并发只建一次；闭麦/PTT 未按下时跳过 RNNoise；电平共用一个 rAF 且值不变不写；说话光环改 transform；`.glass .glass` 去模糊；壁纸缓存最多 3 张。web lint/check/43 测试全绿；docs/02、03 已更新。未验证：真实 Edge 冻结、真人多人通话下的听感与 GPU 占用。
