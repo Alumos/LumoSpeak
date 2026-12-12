@@ -12,7 +12,7 @@ x-logging: &logging
 
 services:
   lumo-init: # 一次性：补齐 ./data 里缺失的密钥和自签名证书，然后退出
-    image: ghcr.io/alumos/lumospeak:v0.3.0
+    image: ghcr.io/alumos/lumospeak:v0.4.0
     command: ["init"]
     environment: &lumo-env
       LUMO_DATA: /data
@@ -28,7 +28,7 @@ services:
     logging: *logging
 
   lumo-server:
-    image: ghcr.io/alumos/lumospeak:v0.3.0
+    image: ghcr.io/alumos/lumospeak:v0.4.0
     restart: unless-stopped
     ports: ["7881:7881/tcp"]
     environment:
@@ -75,7 +75,7 @@ services:
       lumo-init: { condition: service_completed_successfully }
 
   lumo-bot: # 音乐机器人：只在内部网络监听 8090，由 lumo-server 转发指令
-    image: ghcr.io/alumos/lumospeak-bot:v0.3.0
+    image: ghcr.io/alumos/lumospeak-bot:v0.4.0
     restart: unless-stopped
     environment:
       LIVEKIT_URL: ws://livekit:7880

@@ -20,12 +20,13 @@ Self-hosted · One port · One `docker compose up`
 LumoSpeak is a small, self-hosted voice platform for gaming groups and friends. It pairs a battle-tested WebRTC SFU ([LiveKit](https://livekit.io)) with a single Go binary that serves the web app, the API and the signaling proxy, so a whole deployment fits on one VPS and exposes exactly **one port number**.
 
 > [!NOTE]
-> Current release: v0.3.0. All planned features (M0–M5 and the M7 redesign) are implemented, plus RNNoise noise suppression; awaiting on-server acceptance. See the [roadmap](#roadmap).
+> Current release: v0.4.0. All planned features (M0–M5 and the M7 redesign) are implemented, plus RNNoise noise suppression, NetEase Cloud Music in the music bot and a glass UI with room wallpapers; awaiting on-server acceptance. See the [roadmap](#roadmap).
 
 ## Features
 
 - **Built for latency** — Opus with DTX and RED, single-port UDP media straight to your VPS, no TURN detour by default. Target: < 120 ms mouth-to-ear within a region.
 - **Keyboard-proof mic** — RNNoise noise suppression runs in the browser (zero server cost), and voice activation only opens for a voice, so typing and clicking stay off the air.
+- **Looks good on any wallpaper** — each room gets its own wallpaper behind glass panels; everyone can tune blur and opacity, and the site owner sets the default and the wallpaper source (or turns it off). Works on phones too.
 - **One port, no reverse proxy** — `7881/tcp` serves the web app, API, WebSocket and LiveKit signaling (HTTP and HTTPS on the same port); `7881/udp` carries voice.
 - **CDN-friendly** — put any CDN in front of `7881/tcp`; voice keeps flowing directly over UDP, so call quality is unaffected.
 - **Guests without accounts** *(M2)* — create a code (optionally with a password) or a link for a voice channel, and friends are talking in under 20 seconds.
