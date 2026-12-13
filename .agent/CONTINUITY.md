@@ -131,3 +131,4 @@
 - 2026-12-12T23:36+08:00 [TOOL] 掉线修复 + 内存优化完成（未提交）：意外断开自动重进；全页共用一个 48 kHz AudioContext（lib/audio/context.ts，空闲 suspend）；麦克风按持有者计数释放（holdMic，试音页后台 30 秒放手）、ensureMic 并发只建一次；闭麦/PTT 未按下时跳过 RNNoise；电平共用一个 rAF 且值不变不写；说话光环改 transform；`.glass .glass` 去模糊；壁纸缓存最多 3 张。web lint/check/43 测试全绿；docs/02、03 已更新。未验证：真实 Edge 冻结、真人多人通话下的听感与 GPU 占用。
 - 2026-12-12T23:53+08:00 [TOOL] v0.4.1 发布：92fd29e（Edge 掉线自动重进 + 内存/CPU 优化）、1f532f1 Prepare v0.4.1（README 版本行、compose.1panel 三处镜像），标签 v0.4.1（轻量标签，v0.4.0 是附注标签），ci 与 release 全绿，GHCR 两个镜像均有 v0.4.1，GitHub Release 附 compose.1panel.yaml。待 VPS 升级后看 Edge 用户离开原因与自动重进。
 - 2026-12-13T11:59Z [TOOL] 闪避低延迟改造完成（未提交）：前端 lint/check/44 个测试/构建通过（duck-worklet.test.ts 验证 50 ms 内压到 25%、保持、恢复、关闭开关）；未验证：浏览器里真实手感（需真人说话 + Bot 播放）。
+- 2026-12-13T12:07Z [TOOL] v0.4.2 发布：7fc4f09（闪避移到音频线程）、9cf3d63 Prepare v0.4.2（README 版本行、compose.1panel 三处镜像），轻量标签 v0.4.2，ci 与 release 全绿，GHCR 两个镜像均有 v0.4.2，GitHub Release 附 compose.1panel.yaml。用户自行升级部署；待验证浏览器里的闪避手感。
