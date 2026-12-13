@@ -16,7 +16,7 @@ import { api, ApiError } from '#lib/api/client.js';
 import { MicGraph } from '#lib/audio/mic.js';
 import { denoise, prefs } from '#lib/audio/prefs.svelte.js';
 import { setVolume, volumeOf } from '#lib/audio/volumes.svelte.js';
-import { Ducker, SpeechMeter } from '#lib/audio/duck.js';
+import { MusicDucker } from '#lib/audio/duck.js';
 import { audioCtx, sleepAudio, wakeAudio } from '#lib/audio/context.js';
 
 export const DJ_IDENTITY = 'bot:dj';
@@ -152,9 +152,7 @@ class VoiceSession {
 	private statsTimer: ReturnType<typeof setInterval> | undefined;
 	private mutedBeforeDeafen = false;
 	private djRaw = '';
-	private meter = new SpeechMeter();
-	private ducker = new Ducker();
-	private duckTimer: ReturnType<typeof setInterval> | undefined;
+	private ducker = new MusicDucker();
 	private taps = new Set<AudioTap>();
 
 	/** 订阅房间音轨：立即补发已有的，之后有增减时通知；返回取消函数。 */
@@ -389,10 +387,7 @@ class VoiceSession {
 	/** 立即复位状态，最后才等旧房间断开，所以切频道时可以不等它。 */
 	private async reset() {
 		clearInterval(this.statsTimer);
-		clearInterval(this.duckTimer);
-		this.duckTimer = undefined;
-		this.meter.close();
-		this.ducker.reset();
+		this.ducker.close();
 		this.djRaw = '';
 		this.dj = null;
 		const room = this.room;
@@ -514,28 +509,17 @@ class VoiceSession {
 		this.room?.remoteParticipants.forEach((p) => {
 			const pv = volumeOf(p.identity);
 			let v = this.deafened || pv.muted ? 0 : pv.v;
-			// Bot：个人音量 × 共享音量 × 闪避系数
-			if (p.identity === DJ_IDENTITY) v *= (this.dj?.volume ?? 1) * this.ducker.factor;
+			// Bot：个人音量 × 共享音量；闪避在音频线程里另乘（#lib/audio/duck.ts）
+			if (p.identity === DJ_IDENTITY) v *= this.dj?.volume ?? 1;
 			p.setVolume(v);
 			p.setVolume(v, Track.Source.ScreenShareAudio);
 		});
+		this.syncDuck();
 	}
 
-	/** Bot 在房间里时每 40 ms 检测一次有没有人说话。 */
-	private syncDuck() {
-		const on = !!this.dj?.present;
-		if (on && !this.duckTimer) {
-			this.duckTimer = setInterval(() => {
-				const before = this.ducker.factor;
-				const speaking =
-					prefs.duck && !this.deafened && this.meter.speaking((who) => volumeOf(who).muted);
-				if (this.ducker.step(performance.now(), speaking) !== before) this.applyVolumes();
-			}, 40);
-		} else if (!on && this.duckTimer) {
-			clearInterval(this.duckTimer);
-			this.duckTimer = undefined;
-			this.ducker.reset();
-		}
+	/** 闪避开关、闭听、单人静音变化后调用。 */
+	syncDuck() {
+		this.ducker.update(prefs.duck && !this.deafened, (who) => volumeOf(who).muted);
 	}
 
 	private wire(room: Room) {
@@ -566,7 +550,9 @@ class VoiceSession {
 					const node = new StereoPannerNode(audioCtx(), {
 						pan: volumeOf(participant.identity).p ?? 0
 					});
-					track.setWebAudioPlugins([node]);
+					// Bot 的音乐先过闪避（延迟 + 增益），再做声像
+					const duck = participant.identity === DJ_IDENTITY ? this.ducker.addBot(track.sid) : [];
+					track.setWebAudioPlugins([...duck, node]);
 					this.panners.set(track.sid, { node, identity: participant.identity });
 				}
 				const el = track.attach();
@@ -574,7 +560,7 @@ class VoiceSession {
 				// 共享屏幕的声音不算说话，不参与电平和音乐闪避
 				const speech = track.source !== Track.Source.ScreenShareAudio;
 				if (speech && !participant.identity.startsWith('bot:') && track.sid)
-					this.meter.add(track.sid, participant.identity, track.mediaStreamTrack);
+					this.ducker.addVoice(track.sid, participant.identity, track.mediaStreamTrack);
 				if (track.sid) this.taps.forEach((t) => t.add(track.sid!, track.mediaStreamTrack, true));
 				this.applyVolumes();
 				refresh();
@@ -584,7 +570,8 @@ class VoiceSession {
 				if (track.sid) {
 					this.panners.get(track.sid)?.node.disconnect();
 					this.panners.delete(track.sid);
-					this.meter.remove(track.sid);
+					this.ducker.removeVoice(track.sid);
+					this.ducker.removeBot(track.sid);
 					this.taps.forEach((t) => t.remove(track.sid!));
 				}
 				refresh();
@@ -667,7 +654,6 @@ class VoiceSession {
 			this.djRaw = raw;
 			this.dj = parseDj(raw);
 			this.applyVolumes();
-			this.syncDuck();
 		}
 	}
 

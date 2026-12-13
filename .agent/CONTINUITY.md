@@ -44,6 +44,7 @@
 - 2026-12-12T00:46+08:00 [CODE] 网易云实现取舍：不加 Node 容器，在 Go 里移植 NeteaseCloudMusicApi 4.34.1（MIT）的 weapi/eapi 加密与 4 类接口 + teamspeak-music-bot（MIT）的映射、报错分类、链接解析、Cookie 整理（services/bot/internal/ncm，THIRD_PARTY_NOTICES.md）。队列只存歌曲 ID，轮到时才取地址（约 20 分钟过期）；点歌时先查能否播放，播不了直接 422 中文原因；歌单查前 100 首；音质 exhigh 起逐级降级；没登录的会员歌（只有试听）直接拒绝。扫码登录只给站长 / 管理员（/admin/music），确认后由 lumo-server 写 data/netease-cookie.txt（0600），Bot 数据目录只读、启动时降权前读取。不伪造国内 IP。
 - 2026-12-12T00:46+08:00 [CODE] 新增 Bot 指令 prev / mode(off|all|one) / shuffle / clear / play{next}；状态加 mode、can_prev、notice（播放中失败提示全房间、自动跳过）。前端：MusicPanel（控制条“音乐”按钮弹出，迷你播放条点开同一个）、NowPlaying、QueueList、MusicPicker（网易云 / 曲库）、Cover；依赖 uqr 0.1.3 画二维码。
 - 2026-12-12T09:50+08:00 [CODE] 站点默认玻璃从 22px / 76% 降到 12px / 60%（用户反馈太重）；个人覆盖只存在浏览器里，和其他外观偏好一致。项目没有 CSP 头，img-src 不受限，所以背景图地址无需动态调整 CSP；未引入 CSP（需要放行 SvelteKit 内联脚本、wss、wasm、一言、网易云封面，另行评估）。
+- 2026-12-13T11:59Z [CODE] 音乐闪避移到音频线程（lib/audio/duck-worklet.js + duck.ts MusicDucker）：每路人声 lumo-duck-detect（10 ms 包络）→ lumo-duck 输出系数直接驱动 Bot 插件链 [Delay 30 ms, Gain] 的 gain；不再用 40 ms setInterval + LiveKit setVolume。原因见 DISCOVERIES。
 
 ## [PROGRESS]
 - 2026-12-09T12:40Z [TOOL] 新增 README.md、AGENTS.md、docs/01–06（共约 900 行）；仓库仍非 git 仓库，无代码。
@@ -117,6 +118,7 @@
 - 2026-12-12T23:36+08:00 [TOOL] Edge 用户掉线：livekit-client 2.26.2 在 connect 后无条件监听 window `freeze` 并调用 disconnect()（不受 disconnectOnPageLeave 控制）；Edge 睡眠标签页/内存压力会冻结后台标签。旧代码 Disconnected 一律 leave() 不重进。已加 rejoinLater 退避重进（被踢/房间关闭/DUPLICATE_IDENTITY 除外），dev 下手动 emit Disconnected 验证通过；真实 Edge 冻结未实测（UNCONFIRMED，可在 VPS LiveKit 日志看离开原因是否 CLIENT_REQUEST_LEAVE）。
 - 2026-12-12T23:36+08:00 [TOOL] 内存/CPU 实测（ego-lite，1021×690@2x，生产构建，vite preview 4173）：合成层 6 块 42.8 MB → 4 块 21.4 MB（壁纸层 fixed→absolute 去掉两块全屏层）；页面占 GPU 进程内存约 98 → 62 MB（噪声大）；桌面空闲渲染进程 CPU 5.1% → 1.0%、音频服务 1.4% → 0%（旧代码试音页一闪即开麦并永不释放，RNNoise 常驻）。JS 堆仅约 10 MB，不是瓶颈。
 - 2026-12-12T23:36+08:00 [TOOL] 测量注意：rebuild 会让正在跑的 vite preview 崩（输出目录被清），需重启；ego 的 addScriptToEvaluateOnNewDocument 每次脚本都要重新注册（本轮有一次忘了，可能调用了真实 getUserMedia）；ego newPage 不会让原标签变 hidden，用页面内覆盖 document.hidden 模拟；合成音频不算采集，AudioContext 无用户激活时停在 suspended。
+- 2026-12-13T11:59Z [CODE] 闪避明显延迟的根因：livekit-client RemoteAudioTrack.setVolume 在 webAudioMix 下是 gain.setTargetAtTime(v, 0, 0.1)（时间常数 100 ms），叠加 40 ms 轮询 + 150 ms 线性下压，实际压到位约 400–500 ms；页面在后台时主线程定时器还会被节流。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。
@@ -128,3 +130,4 @@
 - 2026-12-12T00:46+08:00 [TOOL] 网易云点歌 + 音乐面板完成（未提交）：make check 全绿（42 个前端测试；bot ncm/dj、server TestM4Bot 扩展）。浏览器验证：后台扫码页生成二维码并轮询、迷你播放条、完整面板、真实网易云搜索、VIP 报错、粘贴歌单分享文案（本机 Bot 进房因回环 ICE 超时，前端得到“Bot 没能进入房间”且不卡住）、手机宽度。未验证：真实扫码登录与会员歌播放、Bot 在 LiveKit 房间里实际出声（需 VPS / CI bot-live）。
 - 2026-12-12T23:36+08:00 [TOOL] 掉线修复 + 内存优化完成（未提交）：意外断开自动重进；全页共用一个 48 kHz AudioContext（lib/audio/context.ts，空闲 suspend）；麦克风按持有者计数释放（holdMic，试音页后台 30 秒放手）、ensureMic 并发只建一次；闭麦/PTT 未按下时跳过 RNNoise；电平共用一个 rAF 且值不变不写；说话光环改 transform；`.glass .glass` 去模糊；壁纸缓存最多 3 张。web lint/check/43 测试全绿；docs/02、03 已更新。未验证：真实 Edge 冻结、真人多人通话下的听感与 GPU 占用。
 - 2026-12-12T23:53+08:00 [TOOL] v0.4.1 发布：92fd29e（Edge 掉线自动重进 + 内存/CPU 优化）、1f532f1 Prepare v0.4.1（README 版本行、compose.1panel 三处镜像），标签 v0.4.1（轻量标签，v0.4.0 是附注标签），ci 与 release 全绿，GHCR 两个镜像均有 v0.4.1，GitHub Release 附 compose.1panel.yaml。待 VPS 升级后看 Edge 用户离开原因与自动重进。
+- 2026-12-13T11:59Z [TOOL] 闪避低延迟改造完成（未提交）：前端 lint/check/44 个测试/构建通过（duck-worklet.test.ts 验证 50 ms 内压到 25%、保持、恢复、关闭开关）；未验证：浏览器里真实手感（需真人说话 + Bot 播放）。

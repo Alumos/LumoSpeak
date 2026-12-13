@@ -58,6 +58,7 @@
 			onclick={() => {
 				prefs.duck = !prefs.duck;
 				savePrefs();
+				voice.syncDuck();
 			}}
 		>
 			<AudioLines />
