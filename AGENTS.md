@@ -1,6 +1,6 @@
 # AGENTS.md
 
-给协作者和 AI 助手的仓库约定。设计文档见 [docs/](docs/)。
+给协作者和 AI 助手的仓库约定。设计文档见 [docs/](docs/)；Windows 客户端（立项评审中）的文档与流程规范见 [apps/desktop/docs/](apps/desktop/docs/)。
 
 ## 构建环境
 

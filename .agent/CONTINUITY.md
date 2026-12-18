@@ -9,6 +9,8 @@
 - 2026-12-09T14:45Z [USER] M1 通话验收放到 VPS；继续 M2。
 - ~~2026-12-09T14:45Z [CODE] M2 代码完成并提交；下一步补完浏览器验证~~ → 2026-12-09T14:58Z [TOOL] 已补完；下一步：M3（文字频道与房间聊天、独立音量、网络详情、设置面板、数据保留）。
 
+- ~~2026-12-18T13:00+08:00 [USER] 要求为 Windows 客户端单列目录并写企业级开发文档 → [CODE] apps/desktop/（README + docs/00–08 + adr/0001–0005，均为"提议"）。下一步：站长做 D0 评审（01-prd §8 的 Q1–Q5、全部 ADR）→ D0 技术验证（WebView2 远端站点通话、Raw Input 真实游戏后台收键、窗口隐藏后语音与说话事件）。未经评审不写客户端代码。~~ → 被下一条取代（改为全原生）。
+- 2026-12-18T14:25+08:00 [USER] 客户端改为**全原生**（性能优先：内存、延迟；同时要美观）→ [CODE] apps/desktop/docs 全部按全原生重写（文档 0.2）。下一步：站长 D0 评审（01 §8 Q1–Q6、ADR-0003/0006–0011）→ D0 四项技术验证（Slint vs gpui 对比原型、WASAPI+nnnoiseless+LiveKit 音频链路、协议原型、Raw Input 真机）。未经评审不写客户端代码。
 ## [DECISIONS]
 - 2026-12-09T12:40Z [USER] 采纳架构：LiveKit SFU（自托管）+ Go lumo-api（SQLite）+ Go lumo-bot + SvelteKit SPA + ~~Caddy~~（13:20Z 取消，见下）；详见 docs/01-architecture.md。
 - 2026-12-09T12:40Z [USER] 采纳 UI：三栏草图（服务器栏 / 频道树内嵌成员 / 语音舞台 + 播放条 + 音效板 + 底部控制条），深色主题；组件库 shadcn-svelte + Lucide；见 docs/03-ui-design.md。
@@ -45,6 +47,10 @@
 - 2026-12-12T00:46+08:00 [CODE] 新增 Bot 指令 prev / mode(off|all|one) / shuffle / clear / play{next}；状态加 mode、can_prev、notice（播放中失败提示全房间、自动跳过）。前端：MusicPanel（控制条“音乐”按钮弹出，迷你播放条点开同一个）、NowPlaying、QueueList、MusicPicker（网易云 / 曲库）、Cover；依赖 uqr 0.1.3 画二维码。
 - 2026-12-12T09:50+08:00 [CODE] 站点默认玻璃从 22px / 76% 降到 12px / 60%（用户反馈太重）；个人覆盖只存在浏览器里，和其他外观偏好一致。项目没有 CSP 头，img-src 不受限，所以背景图地址无需动态调整 CSP；未引入 CSP（需要放行 SvelteKit 内联脚本、wss、wasm、一言、网易云封面，另行评估）。
 - 2026-12-13T11:59Z [CODE] 音乐闪避移到音频线程（lib/audio/duck-worklet.js + duck.ts MusicDucker）：每路人声 lumo-duck-detect（10 ms 包络）→ lumo-duck 输出系数直接驱动 Bot 插件链 [Delay 30 ms, Gain] 的 gain；不再用 40 ms setInterval + LiveKit setVolume。原因见 DISCOVERIES。
+- 2026-12-18T12:12+08:00 [USER] 不做 ICE-TCP / TURN 兜底，保持纯 UDP（tcp_port: 0、turn 关闭）。可选替代：UDP 建连失败时前端给出明确提示（未决定）。
+- 2026-12-18T12:12+08:00 [USER] 重新讨论 Windows 客户端（取代 M6"不做"的方向待定，UNCONFIRMED）：建议 Rust + Tauri 2 复用 Svelte 前端（档 A：全局 PTT/托盘/迷你窗），原生音频核心（档 B）待 VPS 延迟实测后再定。
+- 2026-12-18T13:00+08:00 [CODE] 客户端方案（apps/desktop/docs，提议状态）：Rust 1.100 + Tauri 2.13 外壳加载远端站点网页（后端零改动，SameSite=Lax Cookie 同源可用）；全局按键首选 Raw Input（RIDEV_INPUTSINK，不吞键），低级钩子作兼容模式；迷你窗 / 悬浮层用本地页面、由主窗口推送 roster/speaking；说话事件取自 duck-worklet 检测器翻转（音频线程，不受后台节流）；原生音频推迟（ADR-0004）；客户端独立版本 desktop-vX.Y.Z、更新清单放固定标签滚动 Release（desktop-stable / desktop-beta），不标记为仓库 latest。
+- 2026-12-18T14:25+08:00 [USER] 采纳全原生方案（ADR-0006 取代 0001/0002/0004/0005）。[CODE] 提议：直接接入现有协议、后端零改动（0007）；自管 WASAPI（IAudioClient3）+ nnnoiseless + 自研混音，不用 LiveKit PlatformAudio（0008）；管理后台 / 访客 / 初始化留在浏览器（0009）；界面 Slint 优先、D0 与 gpui 对比定稿（0010）；Velopack 安装更新（0011）；毛玻璃用预模糊壁纸，不做实时模糊。
 
 ## [PROGRESS]
 - 2026-12-09T12:40Z [TOOL] 新增 README.md、AGENTS.md、docs/01–06（共约 900 行）；仓库仍非 git 仓库，无代码。
@@ -119,6 +125,11 @@
 - 2026-12-12T23:36+08:00 [TOOL] 内存/CPU 实测（ego-lite，1021×690@2x，生产构建，vite preview 4173）：合成层 6 块 42.8 MB → 4 块 21.4 MB（壁纸层 fixed→absolute 去掉两块全屏层）；页面占 GPU 进程内存约 98 → 62 MB（噪声大）；桌面空闲渲染进程 CPU 5.1% → 1.0%、音频服务 1.4% → 0%（旧代码试音页一闪即开麦并永不释放，RNNoise 常驻）。JS 堆仅约 10 MB，不是瓶颈。
 - 2026-12-12T23:36+08:00 [TOOL] 测量注意：rebuild 会让正在跑的 vite preview 崩（输出目录被清），需重启；ego 的 addScriptToEvaluateOnNewDocument 每次脚本都要重新注册（本轮有一次忘了，可能调用了真实 getUserMedia）；ego newPage 不会让原标签变 hidden，用页面内覆盖 document.hidden 模拟；合成音频不算采集，AudioContext 无用户激活时停在 suspended。
 - 2026-12-13T11:59Z [CODE] 闪避明显延迟的根因：livekit-client RemoteAudioTrack.setVolume 在 webAudioMix 下是 gain.setTargetAtTime(v, 0, 0.1)（时间常数 100 ms），叠加 40 ms 轮询 + 150 ms 线性下压，实际压到位约 400–500 ms；页面在后台时主线程定时器还会被节流。
+- 2026-12-18T12:16+08:00 [TOOL] 客户端调研（官方文档 / crates.io / tauri 2.13.1 源码）：Tauri backgroundThrottling 在 Windows 不支持（仅 macOS14+/iOS17+）；tauri-plugin-global-shortcut 在 Windows 用 RegisterHotKey（吞键）且 Released 靠 10 ms 轮询 → 不能做游戏内 PTT；tauri ≥2.12 有 on_permission_request（无来源参数，需读 webview.url()）；运行时只有 add_capability、无移除接口 → 换站点需重启；Azure Artifact Signing 个人开发者仅限美国 / 加拿大；LiveKit Rust SDK 0.14.0 含 APM 与 desktop_capturer；wry 0.58 最小化不改 WebView2 IsVisible，hide() 是否改为 false UNCONFIRMED；贴靠布局在自绘标题栏下能否补回 UNCONFIRMED。
+- 2026-12-18T12:20+08:00 [TOOL] gh 查询：仓库 Alumos/LumoSpeak 现为 PUBLIC（取代 OUTCOMES 中 2026-12-09 "私有仓库"的记录）。
+- 2026-12-18T14:25+08:00 [CODE] 后端零改动已核实：CSRF 为双重提交（`/api/session` 响应体含 csrf）；`/ws` 用 coder/websocket v1.8.16，Origin 为空直接放行；SameSite 对原生客户端无影响。
+- 2026-12-18T14:25+08:00 [TOOL] LiveKit Rust SDK `livekit` 0.14.0（源码核实）：NativeAudioSource（queue_size_ms=0 直通，10 ms 帧）、TrackPublishOptions 有 dtx/red/max_bitrate、NativeAudioStream 输出 NetEq 后 10 ms PCM（默认队列 10 帧）、PlatformAudio 无逐路音量、APM 需自喂 reverse 流、data topic 与服务器消息（participant=None）、属性事件、DisconnectReason、get_stats 均支持；Windows 屏幕共享软件编码、无系统声音采集；预编译 libwebrtc 约 114 MB。cpal 无 IAudioClient3；wasapi 0.28 有 initialize_shared_audio_stream 与进程 loopback。
+- 2026-12-18T14:25+08:00 [TOOL] 界面框架：Slint 1.19.1（1.19 修 Windows 空闲耗电；Royalty-free 2.0 需署名；Mica / 点击穿透需 unstable winit 访问器拿 HWND）；gpui 0.3.0 + gpui-kit 1.0.0（Mica、输入法成熟，但有窗口时 vsync 按刷新率空转，修复 PR 未合并；下游应用空闲 105–153 MB）；两者都无可信的桌面内存公开数据 → D0 实测。仓库 LICENSE 为 MIT。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。
@@ -132,3 +143,5 @@
 - 2026-12-12T23:53+08:00 [TOOL] v0.4.1 发布：92fd29e（Edge 掉线自动重进 + 内存/CPU 优化）、1f532f1 Prepare v0.4.1（README 版本行、compose.1panel 三处镜像），标签 v0.4.1（轻量标签，v0.4.0 是附注标签），ci 与 release 全绿，GHCR 两个镜像均有 v0.4.1，GitHub Release 附 compose.1panel.yaml。待 VPS 升级后看 Edge 用户离开原因与自动重进。
 - 2026-12-13T11:59Z [TOOL] 闪避低延迟改造完成（未提交）：前端 lint/check/44 个测试/构建通过（duck-worklet.test.ts 验证 50 ms 内压到 25%、保持、恢复、关闭开关）；未验证：浏览器里真实手感（需真人说话 + Bot 播放）。
 - 2026-12-13T12:07Z [TOOL] v0.4.2 发布：7fc4f09（闪避移到音频线程）、9cf3d63 Prepare v0.4.2（README 版本行、compose.1panel 三处镜像），轻量标签 v0.4.2，ci 与 release 全绿，GHCR 两个镜像均有 v0.4.2，GitHub Release 附 compose.1panel.yaml。用户自行升级部署；待验证浏览器里的闪避手感。
+- 2026-12-18T13:00+08:00 [TOOL] 新增 apps/desktop/（16 个 Markdown，约 1380 行），同步 README / README.zh-CN 路线图 M6 行、docs/06 M6 状态、AGENTS.md 入口；相对链接脚本校验全部有效。纯文档改动，未运行构建 / 测试；未提交。
+- 2026-12-18T14:25+08:00 [TOOL] apps/desktop 文档 0.2：重写 README、01/02/03/04/05/06/07/08，调整 00；新增 ADR 0006–0011，0001/0002/0004/0005 标记为被 0006 取代；根 README 两版 M6 行改为全原生。链接与章节引用脚本校验通过。纯文档，未提交。

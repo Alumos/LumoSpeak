@@ -116,7 +116,7 @@ If you already have Go 1.27 and Node.js 24+ installed, `scripts/hostenv.sh make 
 | M3 · Polish | Text chat, per-user volume, network stats, settings, retention | ✅ Code done (live call check on VPS pending) |
 | M4 · Fun | Soundboard, music bot with ducking | ✅ Code done (live call check on VPS pending) |
 | M5 · More | Chat images, screen sharing, 30-second replay, spatial audio | ✅ Code done (live call check on VPS pending) |
-| ~~M6 · Desktop~~ | ~~Tauri shell with global push-to-talk~~ | Dropped: browser only |
+| M6 · Desktop | Fully native Windows client (Rust): low memory, low latency, global push-to-talk, tray, mini window | Re-proposed 2026-12-18, under review — see [apps/desktop](apps/desktop/) |
 | M7 · Redesign | Room rail and grouped channels, temporary channels, avatars and room icons, admin console, echo latency test, faster channel switching | ✅ Code done (live call check on VPS pending) |
 
 ## Contributing
