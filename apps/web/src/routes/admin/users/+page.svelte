@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { toast } from 'svelte-sonner';
+	import { fail } from '#lib/fail.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Avatar from '#lib/components/voice/Avatar.svelte';
 	import UserDialog from '#lib/components/admin/UserDialog.svelte';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { api } from '#lib/api/client.js';
 	import type { AdminUser } from '#lib/api/types.js';
 	import { roleName, when } from '#lib/admin/format.js';
 
@@ -24,7 +24,7 @@
 	const load = () =>
 		api<AdminUser[]>('GET', '/admin/users')
 			.then((u) => (users = u))
-			.catch((e: unknown) => toast.error(e instanceof ApiError ? e.message : '加载失败'));
+			.catch((e: unknown) => fail(e, '加载失败'));
 	void load();
 </script>
 

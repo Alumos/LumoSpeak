@@ -1,8 +1,8 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import { Pause, Play, SkipBack, SkipForward } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import IconButton from '#lib/components/shell/IconButton.svelte';
-	import { ApiError } from '#lib/api/client.js';
 	import { clock, music, position } from '#lib/music/dj.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
 	import Cover from './Cover.svelte';
@@ -38,10 +38,7 @@
 		}
 	});
 
-	const run = (action: string) =>
-		music
-			.cmd(action)
-			.catch((e: unknown) => toast.error(e instanceof ApiError ? e.message : '操作失败'));
+	const run = (action: string) => music.cmd(action).catch((e: unknown) => fail(e, '操作失败'));
 </script>
 
 {#if dj?.present}

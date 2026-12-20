@@ -20,8 +20,11 @@ type envelope struct {
 type Auth interface {
 	UserID(r *http.Request) (string, bool)
 	CanSubscribe(ctx context.Context, userID, spaceID string) bool
-	VoiceRooms(ctx context.Context, spaceID string) []string
+	VoiceRooms(ctx context.Context, spaceID string) []VoiceRoom
 }
+
+// VoiceRoom 是社区里的一个语音频道及其 LiveKit 房间名。
+type VoiceRoom struct{ Room, ChannelID string }
 
 type Hub struct {
 	p    *Presence
@@ -44,22 +47,7 @@ const sendQueue = 64
 
 // Broadcast 发给订阅了该社区的所有客户端；发送队列满的慢客户端会被断开，不阻塞其他人。
 func (h *Hub) Broadcast(spaceID string, msg envelope) {
-	b, err := json.Marshal(msg)
-	if err != nil {
-		return
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for c := range h.clients {
-		if !c.spaces[spaceID] {
-			continue
-		}
-		select {
-		case c.send <- b:
-		default:
-			c.cancel()
-		}
-	}
+	h.each(func(c *client) bool { return c.spaces[spaceID] }, msg)
 }
 
 // ServeWS 处理 /ws。Origin 校验使用 coder/websocket 默认的同源规则。
@@ -115,10 +103,9 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 			h.mu.Lock()
 			c.spaces = map[string]bool{d.SpaceID: true}
 			h.mu.Unlock()
-			for _, room := range h.Auth.VoiceRooms(ctx, d.SpaceID) {
-				info, _ := h.p.Resolve(ctx, room)
+			for _, v := range h.Auth.VoiceRooms(ctx, d.SpaceID) {
 				h.enqueue(c, envelope{T: "voice.state", D: VoiceState{
-					Room: room, SpaceID: d.SpaceID, ChannelID: info.ChannelID, Participants: h.p.Snapshot(room),
+					Room: v.Room, SpaceID: d.SpaceID, ChannelID: v.ChannelID, Participants: h.p.Snapshot(v.Room),
 				}})
 			}
 		case "ping":

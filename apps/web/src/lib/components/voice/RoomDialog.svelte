@@ -4,7 +4,7 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Field from '#lib/components/shell/Field.svelte';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { api, errorText } from '#lib/api/client.js';
 	import { formatCode, roomUrl } from '#lib/api/code.js';
 	import type { JoinCode } from '#lib/api/types.js';
 
@@ -34,7 +34,7 @@
 			result = await api<JoinCode>('POST', `/channels/${target.id}/join-codes`, { password });
 			await copy();
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : '出了点问题，稍后再试';
+			error = errorText(e);
 		} finally {
 			busy = false;
 		}

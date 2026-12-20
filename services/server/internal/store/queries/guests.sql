@@ -50,5 +50,3 @@ DELETE FROM guests WHERE id = ?;
 -- name: DeleteExpiredGuests :execrows
 DELETE FROM guests WHERE expires_at <= ? OR kicked_at IS NOT NULL;
 
--- name: DeleteExpiredSessions :execrows
-DELETE FROM sessions WHERE expires_at <= ?;

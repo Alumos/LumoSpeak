@@ -29,7 +29,8 @@ const (
 	unattachedTTL = time.Hour
 )
 
-var idRe = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{26}$`)
+// IDRe 匹配上传文件的 ID（ULID，不可猜）。
+var IDRe = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{26}$`)
 
 func Dir(dataDir string) string { return filepath.Join(dataDir, "media", "images") }
 
@@ -74,7 +75,7 @@ func RemoveIcon(dataDir, url string) {
 	if !ok {
 		return
 	}
-	if id, ext, _ := strings.Cut(file, "."); idRe.MatchString(id) && (ext == "webp" || ext == "jpg") {
+	if id, ext, _ := strings.Cut(file, "."); IDRe.MatchString(id) && (ext == "webp" || ext == "jpg") {
 		_ = os.Remove(iconPath(dataDir, file))
 	}
 }
@@ -194,11 +195,17 @@ func Sweep(ctx context.Context, st *store.Store, dataDir string, now time.Time) 
 	if err != nil {
 		return 0, err
 	}
+	return SweepDir(Dir(dataDir), ids, now, unattachedTTL)
+}
+
+// SweepDir 删除 dir 里不在 ids 中、且放了超过 minAge 的文件（文件名形如 <id>.<ext>）。
+// minAge 给还在上传中的临时文件留出时间。
+func SweepDir(dir string, ids []string, now time.Time, minAge time.Duration) (int, error) {
 	known := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		known[id] = true
 	}
-	ents, err := os.ReadDir(Dir(dataDir))
+	ents, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, nil
 	} else if err != nil {
@@ -208,10 +215,10 @@ func Sweep(ctx context.Context, st *store.Store, dataDir string, now time.Time) 
 	for _, e := range ents {
 		id, _, _ := strings.Cut(e.Name(), ".")
 		info, err := e.Info()
-		if e.IsDir() || known[id] || err != nil || now.Sub(info.ModTime()) < unattachedTTL {
+		if e.IsDir() || known[id] || err != nil || now.Sub(info.ModTime()) < minAge {
 			continue
 		}
-		if os.Remove(filepath.Join(Dir(dataDir), e.Name())) == nil {
+		if os.Remove(filepath.Join(dir, e.Name())) == nil {
 			n++
 		}
 	}
@@ -231,11 +238,16 @@ func Routes(mux *http.ServeMux, dataDir string) {
 func serve(w http.ResponseWriter, r *http.Request, path func(id, ext string) string) {
 	id, ext, _ := strings.Cut(r.PathValue("file"), ".")
 	ctype := map[string]string{"webp": "image/webp", "jpg": "image/jpeg"}[ext]
-	if ctype == "" || !idRe.MatchString(id) {
+	if ctype == "" || !IDRe.MatchString(id) {
 		http.NotFound(w, r)
 		return
 	}
-	f, err := os.Open(path(id, ext))
+	ServeFile(w, r, path(id, ext), ctype)
+}
+
+// ServeFile 输出内容随 ID 固定的文件，允许长期缓存（也可以走 CDN）；打不开就 404。
+func ServeFile(w http.ResponseWriter, r *http.Request, path, ctype string) {
+	f, err := os.Open(path)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -248,6 +260,5 @@ func serve(w http.ResponseWriter, r *http.Request, path func(id, ext string) str
 	}
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	w.Header().Set("Content-Type", ctype)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.ServeContent(w, r, "", info.ModTime(), f)
 }

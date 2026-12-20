@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import { onDestroy } from 'svelte';
 	import { ArrowLeft, Copy, Settings2, X } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
@@ -23,7 +24,7 @@
 	import SettingsDialog from '#lib/components/settings/SettingsDialog.svelte';
 	import UpgradeDialog from '#lib/components/voice/UpgradeDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { api, ApiError, errorText } from '#lib/api/client.js';
 	import { formatCode, normalizeCode, roomUrl } from '#lib/api/code.js';
 	import type { GuestInfo, JoinInfo } from '#lib/api/types.js';
 	import { session } from '#lib/stores/session.svelte.js';
@@ -89,7 +90,7 @@
 			guest = await api<GuestInfo>('POST', '/guest/join', { code, password, nickname });
 			localStorage.setItem(NICK, guest.nickname);
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : '出了点问题，稍后再试';
+			error = errorText(e);
 			if (e instanceof ApiError && e.status === 404) missing = true;
 		} finally {
 			busy = false;
@@ -112,7 +113,7 @@
 			toast.success(info?.kind === 'temp' ? '房间已关闭' : '访客链接已作废');
 			void goto(resolve('/'));
 		} catch (e) {
-			toast.error(e instanceof ApiError ? e.message : '没能关闭');
+			fail(e, '没能关闭');
 		}
 	}
 

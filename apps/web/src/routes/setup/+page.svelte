@@ -2,7 +2,7 @@
 	import AuthCard from '#lib/components/shell/AuthCard.svelte';
 	import Field from '#lib/components/shell/Field.svelte';
 	import { session } from '#lib/stores/session.svelte.js';
-	import { ApiError } from '#lib/api/client.js';
+	import { errorText } from '#lib/api/client.js';
 
 	let token = $state('');
 	let username = $state('');
@@ -17,7 +17,7 @@
 		try {
 			await session.setup({ token, username, display_name: displayName, password });
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : '出了点问题，稍后再试';
+			error = errorText(e);
 		} finally {
 			busy = false;
 		}

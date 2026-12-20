@@ -58,17 +58,6 @@ func (q *Queries) GetInvite(ctx context.Context, code string) (GetInviteRow, err
 	return i, err
 }
 
-const getSetting = `-- name: GetSetting :one
-SELECT value FROM settings WHERE key = ?
-`
-
-func (q *Queries) GetSetting(ctx context.Context, key string) (string, error) {
-	row := q.db.QueryRowContext(ctx, getSetting, key)
-	var value string
-	err := row.Scan(&value)
-	return value, err
-}
-
 const listInvites = `-- name: ListInvites :many
 SELECT i.code, i.max_uses, i.used_count, i.expires_at, i.revoked_at, i.created_at, u.display_name AS created_by_name
 FROM invites i JOIN users u ON u.id = i.created_by

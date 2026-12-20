@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { actionName, device, duration, settingChange } from './format.js';
+import { actionName, bytes, device, duration, settingChange } from './format.js';
 
 describe('admin format', () => {
+	it('formats bytes', () => {
+		expect(bytes(512)).toBe('512 B');
+		expect(bytes(1536)).toBe('1.5 KB');
+		expect(bytes(3 * 2 ** 30)).toBe('3.0 GB');
+	});
 	it('names devices', () => {
 		const mac =
 			'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';

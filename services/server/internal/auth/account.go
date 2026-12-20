@@ -25,7 +25,7 @@ func (s *Service) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	}
 	u := CurrentUser(r.Context())
 	if err := s.St.Q.UpdateDisplayName(r.Context(), db.UpdateDisplayNameParams{DisplayName: name, ID: u.ID}); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	out := *u
@@ -56,7 +56,7 @@ func (s *Service) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	hash, err := s.St.Q.GetPasswordHash(ctx, u.ID)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if ok, err := VerifyPassword(req.Old, hash); err != nil || !ok {
@@ -64,13 +64,13 @@ func (s *Service) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.St.Q.UpdatePassword(ctx, db.UpdatePasswordParams{PwHash: HashPassword(req.New), ID: u.ID}); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	// 改密码后其他设备全部下线，当前设备保持登录
 	if id := s.currentSessionID(r); id != "" {
 		if err := s.St.Q.DeleteOtherSessions(ctx, db.DeleteOtherSessionsParams{UserID: u.ID, ID: id}); err != nil {
-			internal(w, err)
+			httpx.Internal(w, err)
 			return
 		}
 	}
@@ -82,7 +82,7 @@ func (s *Service) currentSessionID(r *http.Request) string {
 	if err != nil {
 		return ""
 	}
-	row, err := s.St.Q.GetSessionByTokenHash(r.Context(), hashToken(c.Value))
+	row, err := s.St.Q.GetSessionByTokenHash(r.Context(), HashToken(c.Value))
 	if err != nil {
 		return ""
 	}
@@ -102,7 +102,7 @@ func (s *Service) handleListSessions(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	rows, err := s.St.Q.ListUserSessions(ctx, db.ListUserSessionsParams{UserID: CurrentUser(ctx).ID, ExpiresAt: s.now().UnixMilli()})
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	cur := s.currentSessionID(r)
@@ -116,7 +116,7 @@ func (s *Service) handleListSessions(w http.ResponseWriter, r *http.Request) {
 func (s *Service) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 	n, err := s.St.Q.DeleteUserSession(r.Context(), db.DeleteUserSessionParams{ID: r.PathValue("id"), UserID: CurrentUser(r.Context()).ID})
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if n == 0 {

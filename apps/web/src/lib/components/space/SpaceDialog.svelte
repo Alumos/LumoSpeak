@@ -4,7 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Field from '#lib/components/shell/Field.svelte';
 	import IconPicker from './IconPicker.svelte';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { api, errorText } from '#lib/api/client.js';
 	import type { Space } from '#lib/api/types.js';
 	import { spaces } from '#lib/stores/spaces.svelte.js';
 
@@ -43,7 +43,7 @@
 		confirmDelete = false;
 	});
 
-	const fail = (e: unknown) => (error = e instanceof ApiError ? e.message : '出了点问题，稍后再试');
+	const fail = (e: unknown) => (error = errorText(e));
 
 	async function save() {
 		busy = true;

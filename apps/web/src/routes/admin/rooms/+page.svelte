@@ -1,11 +1,11 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import { Hash, Pencil, Plus, Settings2, Volume2 } from '@lucide/svelte';
-	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Avatar from '#lib/components/voice/Avatar.svelte';
 	import SpaceDialog from '#lib/components/space/SpaceDialog.svelte';
 	import ChannelDialog from '#lib/components/space/ChannelDialog.svelte';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { api } from '#lib/api/client.js';
 	import type { Channel, Space } from '#lib/api/types.js';
 	import { remaining } from '#lib/api/remaining.js';
 
@@ -23,7 +23,7 @@
 			);
 			now = Date.now();
 		} catch (e) {
-			toast.error(e instanceof ApiError ? e.message : '加载失败');
+			fail(e, '加载失败');
 		}
 	}
 	void load();

@@ -13,6 +13,7 @@ import {
 	type RemoteTrack
 } from 'livekit-client';
 import { api, ApiError } from '#lib/api/client.js';
+import { wsOrigin } from '#lib/api/ws.js';
 import { MicGraph } from '#lib/audio/mic.js';
 import { denoise, prefs } from '#lib/audio/prefs.svelte.js';
 import { setVolume, volumeOf } from '#lib/audio/volumes.svelte.js';
@@ -172,12 +173,8 @@ class VoiceSession {
 	private peerHandlers = new Map<string, Set<(msg: unknown, from: string) => void>>();
 
 	/** 订阅其他参与者经 data 通道发来的某类消息（回调带发送者身份），返回取消函数。 */
-	onPeerData(topic: string, fn: (msg: unknown, from: string) => void): () => void {
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- 回调集合，不参与渲染
-		const set = this.peerHandlers.get(topic) ?? new Set();
-		set.add(fn);
-		this.peerHandlers.set(topic, set);
-		return () => set.delete(fn);
+	onPeerData(topic: string, fn: (msg: unknown, from: string) => void) {
+		return subscribe(this.peerHandlers, topic, fn);
 	}
 
 	/** 向房间里其他人发送一条 data 消息。lossy 适合飘屏这类丢了也无所谓的消息。 */
@@ -188,12 +185,8 @@ class VoiceSession {
 	}
 
 	/** 订阅服务器经房间 data 通道发来的某类消息，返回取消函数。 */
-	onData(topic: string, fn: (msg: unknown) => void): () => void {
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- 回调集合，不参与渲染
-		const set = this.dataHandlers.get(topic) ?? new Set();
-		set.add(fn);
-		this.dataHandlers.set(topic, set);
-		return () => set.delete(fn);
+	onData(topic: string, fn: (msg: unknown) => void) {
+		return subscribe(this.dataHandlers, topic, fn);
 	}
 	private joinSeq = 0;
 	joinMs = $state<number | null>(null); // 上一次从点击到连上用了多久
@@ -308,8 +301,7 @@ class VoiceSession {
 			});
 			this.room = room;
 			this.wire(room);
-			const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-			await room.connect(`${proto}://${location.host}`, tok.token, { autoSubscribe: true });
+			await room.connect(wsOrigin(), tok.token, { autoSubscribe: true });
 			if (seq !== this.joinSeq) return;
 			this.canSpeak = room.localParticipant.permissions?.canPublish !== false;
 			mic.set({ muted: this.micMuted || this.deafened || !this.canSpeak });
@@ -339,9 +331,8 @@ class VoiceSession {
 			this.statsTimer = setInterval(() => void this.pollStats(), 2000);
 		} catch (e) {
 			if (seq !== this.joinSeq) return;
-			// 重进时网络还没恢复就接着等；接口明确拒绝（频道删了、没权限）才放弃
-			const refused = e instanceof ApiError && e.status >= 400 && e.status < 500;
-			if (retry && !refused) {
+			// 重进时网络没恢复、被 CDN 拦下或限流都接着等；服务器明确拒绝（频道删了、没权限）才放弃
+			if (retry && !(e instanceof ApiError && e.refused)) {
 				this.rejoinLater(retry + 1);
 				return;
 			}
@@ -395,7 +386,7 @@ class VoiceSession {
 		this.pub = null;
 		this.sharing = false;
 		this.screenViews.clear();
-		this.panners.clear();
+		[...this.panners.keys()].forEach((sid) => this.unhook(sid));
 		this.audioBox?.replaceChildren();
 		this.phase = 'idle';
 		this.channelId = null;
@@ -567,13 +558,7 @@ class VoiceSession {
 			})
 			.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
 				track.detach().forEach((el) => el.remove());
-				if (track.sid) {
-					this.panners.get(track.sid)?.node.disconnect();
-					this.panners.delete(track.sid);
-					this.ducker.removeVoice(track.sid);
-					this.ducker.removeBot(track.sid);
-					this.taps.forEach((t) => t.remove(track.sid!));
-				}
+				if (track.sid) this.unhook(track.sid);
 				refresh();
 			})
 			.on(RoomEvent.Reconnecting, () => mine() && (this.phase = 'reconnecting'))
@@ -616,6 +601,15 @@ class VoiceSession {
 				if (s === ConnectionState.Reconnecting || s === ConnectionState.SignalReconnecting)
 					this.phase = 'reconnecting';
 			});
+	}
+
+	/** 拆掉一路远端声音挂上的节点：声像、闪避、回放等 tap。 */
+	private unhook(sid: string) {
+		this.panners.get(sid)?.node.disconnect();
+		this.panners.delete(sid);
+		this.ducker.removeVoice(sid);
+		this.ducker.removeBot(sid);
+		this.taps.forEach((t) => t.remove(sid));
 	}
 
 	private box(): HTMLElement {
@@ -750,6 +744,15 @@ class VoiceSession {
 }
 
 // 接口错误自带中文提示；livekit-client 的英文错误换成能照着排查的说法
+/** 把回调登记到 topic 下，返回取消函数。 */
+function subscribe<F>(map: Map<string, Set<F>>, topic: string, fn: F): () => void {
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- 回调集合，不参与渲染
+	const set = map.get(topic) ?? new Set<F>();
+	set.add(fn);
+	map.set(topic, set);
+	return () => set.delete(fn);
+}
+
 function joinError(e: unknown): string {
 	if (e instanceof ApiError) return e.message;
 	if (e instanceof DOMException && e.name === 'NotAllowedError') return '浏览器没有允许使用麦克风';

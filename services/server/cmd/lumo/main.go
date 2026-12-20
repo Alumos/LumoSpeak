@@ -179,17 +179,9 @@ func buildHandler(ctx context.Context, cfg config.Config, st *store.Store) (http
 	settingsSvc := &settings.Service{St: st}
 	authSvc := &auth.Service{
 		St: st, DataDir: cfg.DataDir,
-		IP:    httpx.ClientIP{Trusted: cfg.TrustedProxies, Header: cfg.ClientIPHeader},
-		Hooks: auth.Hooks{OwnerCreated: spaceSvc.CreateDefault, UserJoined: spaceSvc.JoinAll},
-		SessionTTL: func(ctx context.Context) time.Duration {
-			return time.Duration(settingsSvc.Must(ctx).SessionTTLDays) * 24 * time.Hour
-		},
-		ImageMaxKB: func(ctx context.Context) int { return settingsSvc.Must(ctx).ImageMaxKB },
-		ICP:        func(ctx context.Context) string { return settingsSvc.Must(ctx).ICP },
-		Look: func(ctx context.Context) auth.Look {
-			v := settingsSvc.Must(ctx)
-			return auth.Look{Wallpaper: v.Wallpaper, WallpaperURL: v.WallpaperURL, GlassBlur: v.GlassBlur, GlassOpacity: v.GlassOpacity}
-		},
+		IP:       httpx.ClientIP{Trusted: cfg.TrustedProxies, Header: cfg.ClientIPHeader},
+		Hooks:    auth.Hooks{OwnerCreated: spaceSvc.CreateDefault, UserJoined: spaceSvc.JoinAll},
+		Settings: settingsSvc,
 	}
 	spaceSvc.Auth, spaceSvc.Rooms, spaceSvc.Settings, spaceSvc.DataDir = authSvc, rooms, settingsSvc, cfg.DataDir
 	go spaceSvc.Janitor(ctx)

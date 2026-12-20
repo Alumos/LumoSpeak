@@ -1,5 +1,8 @@
 // /ws 客户端：断线指数退避重连；每 25 秒 ping 一次，保证在 CDN 后面也能保活（docs/04 §4）。
 
+/** 同源的 WebSocket 地址前缀（ws:// 或 wss:// 加主机），/ws 和 LiveKit 信令共用。 */
+export const wsOrigin = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
+
 export interface WsMessage {
 	t: string;
 	d: unknown;
@@ -20,8 +23,7 @@ export function connectWS(
 	};
 
 	const open = () => {
-		const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-		ws = new WebSocket(`${proto}://${location.host}/ws`);
+		ws = new WebSocket(`${wsOrigin()}/ws`);
 		ws.onopen = () => {
 			delay = 1000;
 			ping = setInterval(() => send({ t: 'ping', d: {} }), 25_000);

@@ -8,7 +8,21 @@ export class ApiError extends Error {
 	) {
 		super(message);
 	}
+
+	/**
+	 * lumo-server 明确拒绝（带错误码的 4xx，限流除外），重试也没用。
+	 * CDN/WAF 的拦截页没有我们的错误码，和限流、网络错误一样值得稍后再试。
+	 */
+	get refused() {
+		return (
+			this.status >= 400 && this.status < 500 && this.status !== 429 && this.code !== 'unknown'
+		);
+	}
 }
+
+/** 接口错误用服务器给的说明，其他错误（网络之外的意外）用 fallback。 */
+export const errorText = (e: unknown, fallback = '出了点问题，稍后再试') =>
+	e instanceof ApiError ? e.message : fallback;
 
 interface ErrorBody {
 	error?: { code?: string; message?: string };

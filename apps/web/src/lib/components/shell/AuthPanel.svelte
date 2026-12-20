@@ -11,7 +11,7 @@
 	import Field from './Field.svelte';
 	import Segmented from './Segmented.svelte';
 	import { session } from '#lib/stores/session.svelte.js';
-	import { ApiError } from '#lib/api/client.js';
+	import { errorText } from '#lib/api/client.js';
 	import { normalizeCode } from '#lib/api/code.js';
 
 	type Tab = 'login' | 'register' | 'guest';
@@ -54,7 +54,7 @@
 			if (tab === 'login') await session.login({ username, password });
 			else await session.register({ username, display_name: displayName, password, invite });
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : '出了点问题，稍后再试';
+			error = errorText(e);
 		} finally {
 			busy = false;
 		}

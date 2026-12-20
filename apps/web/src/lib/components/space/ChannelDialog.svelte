@@ -5,7 +5,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import Field from '#lib/components/shell/Field.svelte';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { api, errorText } from '#lib/api/client.js';
 	import type { Channel } from '#lib/api/types.js';
 	import { spaces } from '#lib/stores/spaces.svelte.js';
 
@@ -77,7 +77,7 @@
 			await saved();
 			open = false;
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : '出了点问题，稍后再试';
+			error = errorText(e);
 		} finally {
 			busy = false;
 		}
@@ -95,7 +95,7 @@
 			await saved();
 			open = false;
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : '没删掉，稍后再试';
+			error = errorText(e, '没删掉，稍后再试');
 		} finally {
 			busy = false;
 		}

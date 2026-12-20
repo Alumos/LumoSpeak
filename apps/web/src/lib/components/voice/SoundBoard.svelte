@@ -5,7 +5,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Slider } from '#lib/components/ui/slider/index.js';
-	import { ApiError } from '#lib/api/client.js';
+	import { errorText } from '#lib/api/client.js';
 	import { prefs, savePrefs } from '#lib/audio/prefs.svelte.js';
 	import { soundboard, type Clip } from '#lib/audio/soundboard.svelte.js';
 	import { prepareClip } from '#lib/audio/wav.js';
@@ -20,9 +20,7 @@
 	let now = $state(0);
 
 	const fail = (e: unknown, msg: string) =>
-		toast.error(
-			e instanceof ApiError ? e.message : e instanceof Error && e.message ? e.message : msg
-		);
+		toast.error(errorText(e, e instanceof Error && e.message ? e.message : msg));
 
 	// 冷却期间每帧刷新一次进度
 	$effect(() => {

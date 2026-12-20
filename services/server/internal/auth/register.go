@@ -23,11 +23,10 @@ type Hooks struct {
 
 // RegistrationMode 返回 invite（默认）| open | closed。
 func (s *Service) RegistrationMode(ctx context.Context) string {
-	v, err := s.St.Q.GetSetting(ctx, "registration_mode")
-	if err != nil || (v != "open" && v != "closed") {
+	if s.Settings == nil {
 		return "invite"
 	}
-	return v
+	return s.Settings.Must(ctx).RegistrationMode
 }
 
 // Problem 是可以直接返回给前端的业务错误。
@@ -115,7 +114,7 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	uid, prob, err := s.CreateAccount(r.Context(), req)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if prob != nil {
@@ -123,7 +122,7 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.StartSession(w, r, uid); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -157,11 +156,9 @@ func NormalizeCode(s string) string {
 }
 
 // RequireAdmin 只允许站长和站点管理员。
-func RequireAdmin(next http.Handler) http.Handler { return requireAdmin(next) }
-
-func requireAdmin(next http.Handler) http.Handler {
+func RequireAdmin(next http.Handler) http.Handler {
 	return Require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if u := CurrentUser(r.Context()); u.Role != "owner" && u.Role != "admin" {
+		if u := CurrentUser(r.Context()); !u.SiteAdmin() {
 			httpx.Error(w, http.StatusForbidden, "forbidden", "只有站长和管理员可以这样做")
 			return
 		}
@@ -189,7 +186,7 @@ func nullable(v sql.NullInt64) *int64 {
 func (s *Service) handleListInvites(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.St.Q.ListInvites(r.Context())
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	out := make([]inviteDTO, 0, len(rows))
@@ -223,7 +220,7 @@ func (s *Service) handleCreateInvite(w http.ResponseWriter, r *http.Request) {
 		p.ExpiresAt = sql.NullInt64{Int64: now.Add(time.Duration(req.ExpiresHours) * time.Hour).UnixMilli(), Valid: true}
 	}
 	if err := s.St.Q.CreateInvite(r.Context(), p); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, inviteDTO{Code: p.Code, MaxUses: nullable(p.MaxUses), ExpiresAt: nullable(p.ExpiresAt), CreatedAt: p.CreatedAt})
@@ -234,7 +231,7 @@ func (s *Service) handleRevokeInvite(w http.ResponseWriter, r *http.Request) {
 		RevokedAt: sql.NullInt64{Int64: s.now().UnixMilli(), Valid: true}, Code: NormalizeCode(r.PathValue("code")),
 	})
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if n == 0 {

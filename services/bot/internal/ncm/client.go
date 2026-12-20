@@ -8,9 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -148,27 +149,17 @@ func (c *Client) LoggedIn() bool {
 }
 
 func cookieString(m map[string]string) string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	parts := make([]string, len(keys))
-	for i, k := range keys {
-		parts[i] = k + "=" + m[k]
-	}
-	return strings.Join(parts, "; ")
+	return joinCookie(m, func(s string) string { return s })
 }
 
-func encodeCookie(m map[string]string) string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	parts := make([]string, 0, len(keys))
-	for _, k := range keys {
-		parts = append(parts, url.QueryEscape(k)+"="+url.QueryEscape(m[k]))
+// encodeCookie 是发给网易云的 Cookie 请求头：键值做 URL 转义。
+func encodeCookie(m map[string]string) string { return joinCookie(m, url.QueryEscape) }
+
+// joinCookie 按键排序拼成 "k=v; k=v"，esc 处理每个键和值。
+func joinCookie(m map[string]string, esc func(string) string) string {
+	parts := make([]string, 0, len(m))
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		parts = append(parts, esc(k)+"="+esc(m[k]))
 	}
 	return strings.Join(parts, "; ")
 }

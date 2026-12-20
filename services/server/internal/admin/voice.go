@@ -107,15 +107,16 @@ type onlineDTO struct {
 
 // where 把 LiveKit 房间名解析成房间 / 频道名字；访客口令的旧临时房间没有频道。
 func (s *Service) where(ctx context.Context, room string) voiceDTO {
-	info, ok := s.Space.Resolve(ctx, room)
+	id, ok := strings.CutPrefix(room, space.RoomPrefix)
 	if !ok {
 		return voiceDTO{ChannelName: "访客房间"}
 	}
-	v := voiceDTO{SpaceID: info.SpaceID, ChannelID: info.ChannelID}
-	if ch, err := s.St.Q.GetChannel(ctx, info.ChannelID); err == nil {
-		v.ChannelName = ch.Name
+	ch, err := s.St.Q.GetChannel(ctx, id)
+	if err != nil {
+		return voiceDTO{ChannelName: "访客房间"}
 	}
-	if sp, err := s.St.Q.GetSpace(ctx, info.SpaceID); err == nil {
+	v := voiceDTO{SpaceID: ch.SpaceID, ChannelID: ch.ID, ChannelName: ch.Name}
+	if sp, err := s.St.Q.GetSpace(ctx, ch.SpaceID); err == nil {
 		v.SpaceName = sp.Name
 	}
 	return v
@@ -193,8 +194,8 @@ func (s *Service) kick(w http.ResponseWriter, r *http.Request) {
 	if gid, isGuest := strings.CutPrefix(req.Identity, "guest:"); isGuest {
 		// 访客记录作废，旧 Cookie 不能再进
 		_ = s.St.Q.KickGuest(ctx, db.KickGuestParams{KickedAt: sql.NullInt64{Int64: s.now().UnixMilli(), Valid: true}, ID: gid})
-		if m := s.memberOf(room, req.Identity); m != "" {
-			name = m
+		if m, ok := s.Presence.Member(room, req.Identity); ok {
+			name = m.Name
 		}
 	}
 	s.remove(ctx, room, req.Identity)
@@ -211,15 +212,6 @@ func (s *Service) remove(ctx context.Context, room, identity string) {
 	} else if err != nil {
 		slog.Warn("remove participant", "room", room, "err", err)
 	}
-}
-
-func (s *Service) memberOf(room, identity string) string {
-	for _, m := range s.Presence.Snapshot(room) {
-		if m.Identity == identity {
-			return m.Name
-		}
-	}
-	return ""
 }
 
 func (s *Service) move(w http.ResponseWriter, r *http.Request) {
@@ -285,11 +277,11 @@ func (s *Service) deleteUser(w http.ResponseWriter, r *http.Request) {
 	}
 	s.signOut(ctx, u.ID)
 	if err := s.St.Q.ReassignSpaceOwner(ctx, db.ReassignSpaceOwnerParams{OwnerID: actor.ID, OwnerID_2: u.ID}); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if err := s.St.Q.DeleteUser(ctx, u.ID); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	media.RemoveIcon(s.DataDir, u.AvatarUrl)

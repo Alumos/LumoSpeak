@@ -25,12 +25,12 @@ func (s *Service) echoToken(w http.ResponseWriter, r *http.Request) {
 	}
 	send, err := sign("echo:send", true)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	recv, err := sign("echo:recv", false)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"send": send, "recv": recv})

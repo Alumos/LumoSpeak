@@ -1,10 +1,11 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import { onDestroy } from 'svelte';
 	import { BadgeCheck, LogOut, QrCode, RefreshCw, Smartphone } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { renderSVG } from 'uqr';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { api, errorText } from '#lib/api/client.js';
 
 	interface Account {
 		logged_in: boolean;
@@ -21,15 +22,12 @@
 	let busy = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
-	const fail = (e: unknown, fallback: string) =>
-		toast.error(e instanceof ApiError ? e.message : fallback);
-
 	async function load() {
 		try {
 			account = await api<Account>('GET', '/admin/netease');
 			unavailable = '';
 		} catch (e) {
-			unavailable = e instanceof ApiError ? e.message : '加载失败';
+			unavailable = errorText(e, '加载失败');
 		}
 	}
 	void load();

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { toast } from 'svelte-sonner';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { fail } from '#lib/fail.js';
+	import { api } from '#lib/api/client.js';
 	import type { AdminLogEntry, AuditEntry } from '#lib/api/types.js';
 	import { actionName, settingChange, when } from '#lib/admin/format.js';
 
@@ -32,7 +32,7 @@
 				}))
 			].sort((a, b) => b.at - a.at);
 		})
-		.catch((e: unknown) => toast.error(e instanceof ApiError ? e.message : '加载失败'));
+		.catch((e: unknown) => fail(e, '加载失败'));
 </script>
 
 <h1 class="mb-5 text-lg font-medium">操作记录</h1>

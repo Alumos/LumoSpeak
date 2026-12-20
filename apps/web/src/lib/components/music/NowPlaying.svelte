@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import {
 		ListRestart,
 		Pause,
@@ -12,10 +13,8 @@
 		Volume2,
 		VolumeX
 	} from '@lucide/svelte';
-	import { toast } from 'svelte-sonner';
 	import { Slider } from '#lib/components/ui/slider/index.js';
 	import IconButton from '#lib/components/shell/IconButton.svelte';
-	import { ApiError } from '#lib/api/client.js';
 	import { clock, music, nextMode, position } from '#lib/music/dj.svelte.js';
 	import type { DjState } from '#lib/rtc/session.svelte.js';
 	import Cover from './Cover.svelte';
@@ -38,9 +37,7 @@
 	const modeLabel = { off: '不循环', all: '列表循环', one: '单曲循环' } as const;
 
 	const run = (action: string, extra?: Record<string, unknown>) =>
-		music
-			.cmd(action, extra)
-			.catch((e: unknown) => toast.error(e instanceof ApiError ? e.message : '操作失败'));
+		music.cmd(action, extra).catch((e: unknown) => fail(e, '操作失败'));
 
 	function at(e: PointerEvent & { currentTarget: HTMLElement }) {
 		const r = e.currentTarget.getBoundingClientRect();

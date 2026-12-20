@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { toast } from 'svelte-sonner';
+	import { fail } from '#lib/fail.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Field from '#lib/components/shell/Field.svelte';
 	import IconPicker from './IconPicker.svelte';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { api, errorText } from '#lib/api/client.js';
 	import type { User } from '#lib/api/types.js';
 	import { session } from '#lib/stores/session.svelte.js';
 
@@ -21,8 +21,6 @@
 			error = '';
 		}
 	});
-
-	const fail = (e: unknown, msg: string) => toast.error(e instanceof ApiError ? e.message : msg);
 
 	async function setAvatar(b: Blob | null) {
 		try {
@@ -43,7 +41,7 @@
 			session.user = res.user;
 			open = false;
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : '没改成';
+			error = errorText(e, '没改成');
 		} finally {
 			busy = false;
 		}

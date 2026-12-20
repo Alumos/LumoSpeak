@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -21,14 +20,13 @@ import (
 
 	"lumospeak/server/internal/auth"
 	"lumospeak/server/internal/httpx"
+	"lumospeak/server/internal/media"
 	"lumospeak/server/internal/ratelimit"
 	"lumospeak/server/internal/settings"
 	"lumospeak/server/internal/space"
 	"lumospeak/server/internal/store"
 	"lumospeak/server/internal/store/db"
 )
-
-var idRe = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{26}$`)
 
 type Service struct {
 	St       *store.Store
@@ -69,7 +67,7 @@ func notFound(w http.ResponseWriter) {
 func (s *Service) spaceRole(r *http.Request, spaceID string) (admin, ok bool) {
 	u := auth.CurrentUser(r.Context())
 	role, ok := s.Space.SpaceRole(r.Context(), spaceID, u.ID)
-	return ok && (role == "admin" || u.Role == "owner" || u.Role == "admin"), ok
+	return ok && (role == "admin" || u.SiteAdmin()), ok
 }
 
 func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +78,7 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.St.Q.ListSounds(r.Context(), sid)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	uid := auth.CurrentUser(r.Context()).ID
@@ -132,7 +130,7 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	n, err := s.St.Q.CountSounds(ctx, sid)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if limit := s.Settings.Must(ctx).SoundLimit; n >= int64(limit) {
@@ -141,18 +139,18 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	id := ulid.Make().String()
 	if err := os.MkdirAll(s.dir(), 0o700); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	// 先写临时文件再改名，库里的记录只指向完整的文件
 	tmp := s.path(id) + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if err := os.Rename(tmp, s.path(id)); err != nil {
 		_ = os.Remove(tmp)
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if err := s.St.Q.CreateSound(ctx, db.CreateSoundParams{
@@ -160,7 +158,7 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request) {
 		Bytes: int64(len(b)), DurationMs: int64(ms), CreatedAt: time.Now().UnixMilli(),
 	}); err != nil {
 		_ = os.Remove(s.path(id))
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, soundDTO{id, name, int64(ms), true})
@@ -183,7 +181,7 @@ func (s *Service) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.St.Q.DeleteSound(ctx, snd.ID); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if err := os.Remove(s.path(snd.ID)); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -194,25 +192,11 @@ func (s *Service) handleDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) handleFile(w http.ResponseWriter, r *http.Request) {
 	id, ok := strings.CutSuffix(r.PathValue("file"), ".wav")
-	if !ok || !idRe.MatchString(id) {
+	if !ok || !media.IDRe.MatchString(id) {
 		http.NotFound(w, r)
 		return
 	}
-	f, err := os.Open(s.path(id))
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	// 文件内容随 ID 固定，可以长期缓存（也可以走 CDN）
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	w.Header().Set("Content-Type", "audio/wav")
-	http.ServeContent(w, r, "", info.ModTime(), f)
+	media.ServeFile(w, r, s.path(id), "audio/wav")
 }
 
 // Sweep 删除库里没有记录的音效文件（上传中途失败、社区被删除等情况留下的）。
@@ -221,29 +205,7 @@ func (s *Service) Sweep(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	known := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		known[id] = true
-	}
-	ents, err := os.ReadDir(s.dir())
-	if errors.Is(err, os.ErrNotExist) {
-		return 0, nil
-	} else if err != nil {
-		return 0, err
-	}
-	n := 0
-	for _, e := range ents {
-		id, _, _ := strings.Cut(e.Name(), ".")
-		info, err := e.Info()
-		// 刚写下的临时文件可能还在上传中，留一小时再清
-		if e.IsDir() || known[id] || err != nil || time.Since(info.ModTime()) < time.Hour {
-			continue
-		}
-		if os.Remove(filepath.Join(s.dir(), e.Name())) == nil {
-			n++
-		}
-	}
-	return n, nil
+	return media.SweepDir(s.dir(), ids, time.Now(), time.Hour)
 }
 
 // Janitor 每天清理一次孤儿文件。
@@ -262,9 +224,4 @@ func (s *Service) Janitor(ctx context.Context) {
 		case <-t.C:
 		}
 	}
-}
-
-func internal(w http.ResponseWriter, err error) {
-	slog.Error("internal error", "err", err)
-	httpx.Error(w, http.StatusInternalServerError, "internal", "服务器出了点问题，稍后再试")
 }

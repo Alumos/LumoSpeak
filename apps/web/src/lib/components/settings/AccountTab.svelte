@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import { LogOut } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Row from './Row.svelte';
 	import { device, when as ago } from '#lib/admin/format.js';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { api } from '#lib/api/client.js';
 
 	interface Device {
 		id: string;
@@ -14,8 +15,6 @@
 		last_seen_at: number;
 		current: boolean;
 	}
-
-	const fail = (e: unknown, msg: string) => toast.error(e instanceof ApiError ? e.message : msg);
 
 	let oldPw = $state('');
 	let newPw = $state('');

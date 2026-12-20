@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -13,11 +14,9 @@
 		applyAppearance,
 		site
 	} from '#lib/stores/appearance.svelte.js';
-	import { when } from '#lib/admin/format.js';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { bytes, when } from '#lib/admin/format.js';
+	import { api } from '#lib/api/client.js';
 	import type { CleanupPreview, SiteLook, SiteSettings, Storage } from '#lib/api/types.js';
-
-	const fail = (e: unknown, msg: string) => toast.error(e instanceof ApiError ? e.message : msg);
 
 	let storage = $state<Storage | null>(null);
 	let draft = $state<SiteSettings | null>(null);
@@ -96,25 +95,16 @@
 		}
 	}
 
-	function size(n = 0): string {
-		const u = ['B', 'KB', 'MB', 'GB', 'TB'];
-		let i = 0;
-		while (n >= 1024 && i < u.length - 1) {
-			n /= 1024;
-			i++;
-		}
-		return `${i ? n.toFixed(1) : n} ${u[i]}`;
-	}
 	const num = (n: number) => n.toLocaleString('zh-CN');
 
 	const pendingText = $derived.by(() => {
 		const p = pending;
 		if (!p) return '';
 		const parts = [];
-		if (p.messages) parts.push(`${num(p.messages)} 条消息（约 ${size(p.message_bytes)}）`);
-		if (p.images) parts.push(`${num(p.images)} 张图片（${size(p.image_bytes)}）`);
+		if (p.messages) parts.push(`${num(p.messages)} 条消息（约 ${bytes(p.message_bytes)}）`);
+		if (p.images) parts.push(`${num(p.images)} 张图片（${bytes(p.image_bytes)}）`);
 		if (p.sessions) parts.push(`${num(p.sessions)} 个登录会话`);
-		if (p.backups) parts.push(`${num(p.backups)} 份备份（${size(p.backup_bytes)}）`);
+		if (p.backups) parts.push(`${num(p.backups)} 份备份（${bytes(p.backup_bytes)}）`);
 		return `将删除 ${parts.join('、')}`;
 	});
 
@@ -218,7 +208,7 @@
 	<h3 class="mt-5 mb-1 text-xs font-medium text-text-3">存储</h3>
 	<Row
 		label="文字消息"
-		hint={`${num(u.messages.count)} 条 · ${size(u.messages.bytes)} · 0 天为永久`}
+		hint={`${num(u.messages.count)} 条 · ${bytes(u.messages.bytes)} · 0 天为永久`}
 	>
 		<Input
 			type="number"
@@ -229,7 +219,7 @@
 		/>
 		<span class="w-8 text-sm text-text-3">天</span>
 	</Row>
-	<Row label="聊天图片" hint={`${num(u.images.count)} 张 · ${size(u.images.bytes)} · 0 天为永久`}>
+	<Row label="聊天图片" hint={`${num(u.images.count)} 张 · ${bytes(u.images.bytes)} · 0 天为永久`}>
 		<Input
 			type="number"
 			class="w-20 text-right"
@@ -279,7 +269,7 @@
 		/>
 		<span class="w-8 text-sm text-text-3">天</span>
 	</Row>
-	<Row label="音效" hint={`${num(u.sounds.count)} 个 · ${size(u.sounds.bytes)} · 每个社区的上限`}>
+	<Row label="音效" hint={`${num(u.sounds.count)} 个 · ${bytes(u.sounds.bytes)} · 每个社区的上限`}>
 		<Input
 			type="number"
 			class="w-20 text-right"
@@ -291,7 +281,7 @@
 	</Row>
 	<Row
 		label="数据库备份"
-		hint={`${u.backups.count} 份 · ${size(u.backups.bytes)}${u.backups.latest ? ` · 最近 ${when(u.backups.latest)}` : ''} · 0 为关闭`}
+		hint={`${u.backups.count} 份 · ${bytes(u.backups.bytes)}${u.backups.latest ? ` · 最近 ${when(u.backups.latest)}` : ''} · 0 为关闭`}
 	>
 		<Input type="number" class="w-20 text-right" min="0" max="60" bind:value={draft.backup_keep} />
 		<span class="w-8 text-sm text-text-3">份</span>
@@ -330,9 +320,9 @@
 
 	<div class="mt-4 flex items-center justify-between text-xs text-text-3">
 		<span>
-			数据目录 {size(storage.data_bytes)}
+			数据目录 {bytes(storage.data_bytes)}
 			{#if storage.disk_total}
-				· 磁盘剩余 {size(storage.disk_free)} / {size(storage.disk_total)}
+				· 磁盘剩余 {bytes(storage.disk_free)} / {bytes(storage.disk_total)}
 			{/if}
 		</span>
 		<Button variant="outline" size="sm" onclick={cleanupNow}>立即清理</Button>

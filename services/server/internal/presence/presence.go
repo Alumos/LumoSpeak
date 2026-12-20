@@ -84,6 +84,14 @@ func (p *Presence) Find(identity string) (room string, ok bool) {
 	return "", false
 }
 
+// Member 查房间里的某个参与者，不复制整个房间。
+func (p *Presence) Member(room, identity string) (Member, bool) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	m, ok := p.rooms[room][identity]
+	return m, ok
+}
+
 // EchoPrefix 是回声测试房间的前缀，不计入在线状态。
 const EchoPrefix = "echo_"
 

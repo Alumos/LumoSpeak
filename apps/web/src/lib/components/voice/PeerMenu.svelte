@@ -1,10 +1,9 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import type { Snippet } from 'svelte';
 	import { UserX, VolumeX } from '@lucide/svelte';
-	import { toast } from 'svelte-sonner';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import { Slider } from '#lib/components/ui/slider/index.js';
-	import { ApiError } from '#lib/api/client.js';
 	import { volumeOf } from '#lib/audio/volumes.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
 
@@ -29,7 +28,7 @@
 		try {
 			await voice.kick(identity);
 		} catch (e) {
-			toast.error(e instanceof ApiError ? e.message : '没能移出');
+			fail(e, '没能移出');
 		}
 	}
 </script>

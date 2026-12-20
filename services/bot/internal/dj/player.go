@@ -12,7 +12,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	mrand "math/rand/v2"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +41,7 @@ const (
 	maxHistory = 20
 	maxRooms   = 20
 	emptyGrace = 60 * time.Second
+	defVolume  = 0.6
 )
 
 // UserError 是可以直接展示给用户的错误。
@@ -181,7 +184,7 @@ func (m *Manager) ensure(name string) (*Player, error) {
 			m.mu.Unlock()
 			return nil, errBusy
 		}
-		p = &Player{m: m, name: name, volume: 0.6}
+		p = &Player{m: m, name: name, volume: defVolume}
 		m.players[name] = p
 	}
 	m.mu.Unlock()
@@ -515,13 +518,7 @@ func (m *Manager) Janitor(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		m.mu.Lock()
-		ps := make([]*Player, 0, len(m.players))
-		for _, p := range m.players {
-			ps = append(ps, p)
-		}
-		m.mu.Unlock()
-		for _, p := range ps {
+		for _, p := range m.all() {
 			n := p.humans()
 			p.mu.Lock()
 			if n > 0 || p.room == nil {
@@ -540,15 +537,16 @@ func (m *Manager) Janitor(ctx context.Context) {
 
 // Close 让 Bot 离开所有房间（进程退出时）。
 func (m *Manager) Close() {
-	m.mu.Lock()
-	ps := make([]*Player, 0, len(m.players))
-	for _, p := range m.players {
-		ps = append(ps, p)
-	}
-	m.mu.Unlock()
-	for _, p := range ps {
+	for _, p := range m.all() {
 		p.close()
 	}
+}
+
+// all 在锁内复制一份 player 列表，遍历时可以逐个加锁或关闭。
+func (m *Manager) all() []*Player {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Collect(maps.Values(m.players))
 }
 
 // State 返回房间的播放状态；Bot 不在时 Present=false。
@@ -558,7 +556,7 @@ func (m *Manager) State(name string) State {
 		defer p.mu.Unlock()
 		return p.stateLocked()
 	}
-	return State{Queue: []Track{}, Volume: 0.6, Mode: "off"}
+	return (&Player{volume: defVolume}).stateLocked()
 }
 
 // resolve 把点歌请求变成队列条目（读时长、查网易云等慢操作放在锁外）。room 是队列还能放几首。

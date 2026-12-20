@@ -3,6 +3,7 @@
 // 两者之差就是编码 → 上行 → 服务器转发 → 下行 → 抖动缓冲 → 解码的全程延迟。
 import { Room, RoomEvent, Track, type RemoteTrack } from 'livekit-client';
 import { api } from '#lib/api/client.js';
+import { wsOrigin } from '#lib/api/ws.js';
 import onsetUrl from './onset-worklet.js?url';
 
 export interface EchoResult {
@@ -46,7 +47,7 @@ export async function echoTest(
 			api<{ send: string; recv: string }>('POST', '/rtc/echo-token'),
 			ctx.audioWorklet.addModule(onsetUrl)
 		]);
-		const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
+		const url = wsOrigin();
 		const subscribed = new Promise<MediaStreamTrack>((resolve) =>
 			rx.on(RoomEvent.TrackSubscribed, (t: RemoteTrack) => resolve(t.mediaStreamTrack))
 		);

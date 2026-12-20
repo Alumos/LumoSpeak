@@ -1,15 +1,16 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import { ArrowRightLeft, TriangleAlert, UserX, Volume2 } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import Avatar from '#lib/components/voice/Avatar.svelte';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { api } from '#lib/api/client.js';
 	import type { AdminOnline, Channel, Space, Storage } from '#lib/api/types.js';
-	import { device, duration } from '#lib/admin/format.js';
+	import { bytes, device, duration } from '#lib/admin/format.js';
 
 	let online = $state<AdminOnline[]>([]);
 	let storage = $state<Storage | null>(null);
-	let users = $state(0);
+	const users = $derived(storage?.usage.users.count ?? 0);
 	let diskLow = $state(false);
 	let now = $state(Date.now());
 	let confirmKick = $state<string | null>(null);
@@ -24,22 +25,22 @@
 		).map(([where, list]) => ({ where, list: list ?? [] }))
 	);
 
-	const fail = (e: unknown, msg: string) => toast.error(e instanceof ApiError ? e.message : msg);
-
+	// 在线列表每 5 秒刷新；存储用量要遍历数据目录，进页面时取一次就够
 	async function load() {
 		try {
-			[online, storage, { disk_low: diskLow }] = await Promise.all([
-				api<AdminOnline[]>('GET', '/admin/online'),
-				api<Storage>('GET', '/admin/storage'),
-				api<{ disk_low: boolean }>('GET', '/admin/notices')
-			]);
-			users = storage.usage.users.count;
+			online = await api<AdminOnline[]>('GET', '/admin/online');
 			now = Date.now();
 		} catch (e) {
 			fail(e, '加载失败');
 		}
 	}
 	$effect(() => {
+		Promise.all([
+			api<Storage>('GET', '/admin/storage'),
+			api<{ disk_low: boolean }>('GET', '/admin/notices')
+		])
+			.then(([s, n]) => ([storage, diskLow] = [s, n.disk_low]))
+			.catch((e: unknown) => fail(e, '加载失败'));
 		void load();
 		const t = setInterval(() => void load(), 5_000);
 		return () => clearInterval(t);
@@ -83,12 +84,6 @@
 		}
 	}
 
-	const size = (b: number) =>
-		b >= 1 << 30
-			? `${(b / (1 << 30)).toFixed(1)} GB`
-			: b >= 1 << 20
-				? `${(b / (1 << 20)).toFixed(1)} MB`
-				: `${Math.ceil(b / 1024)} KB`;
 	const rttClass = (r: number | null) =>
 		r === null ? 'text-text-3' : r < 80 ? 'text-speak' : r < 200 ? 'text-warn' : 'text-danger';
 	const tool =
@@ -189,10 +184,10 @@
 			<dt class="text-text-2">用户</dt>
 			<dd>{users}</dd>
 			<dt class="text-text-2">数据目录</dt>
-			<dd>{size(storage.data_bytes)}</dd>
+			<dd>{bytes(storage.data_bytes)}</dd>
 			{#if storage.disk_total}
 				<dt class="text-text-2">磁盘剩余</dt>
-				<dd>{size(storage.disk_free)} / {size(storage.disk_total)}</dd>
+				<dd>{bytes(storage.disk_free)} / {bytes(storage.disk_total)}</dd>
 			{/if}
 		</dl>
 	</section>

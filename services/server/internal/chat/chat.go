@@ -115,7 +115,7 @@ func (s *Service) channelTarget(ctx context.Context, u *auth.User, channelID str
 	if !ok {
 		return target{}, false
 	}
-	return target{channelID: ch.ID, spaceID: ch.SpaceID, admin: role == "admin" || u.Role == "owner" || u.Role == "admin"}, true
+	return target{channelID: ch.ID, spaceID: ch.SpaceID, admin: role == "admin" || u.SiteAdmin()}, true
 }
 
 func (s *Service) memberChannel(h handler) http.HandlerFunc {
@@ -269,7 +269,7 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request, _ actor, t target
 			RoomName: sql.NullString{String: t.room, Valid: true}, ID: before, Limit: int64(limit)})
 	}
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	out := make([]MessageDTO, len(rows))
@@ -281,7 +281,7 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request, _ actor, t target
 	if len(ids) > 0 {
 		rs, err := s.St.Q.ListReactions(ctx, ids)
 		if err != nil {
-			internal(w, err)
+			httpx.Internal(w, err)
 			return
 		}
 		idx := map[string]int{}
@@ -298,7 +298,7 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request, _ actor, t target
 		}
 		imgs, err := s.St.Q.ListMessageImages(ctx, nids)
 		if err != nil {
-			internal(w, err)
+			httpx.Internal(w, err)
 			return
 		}
 		for _, x := range imgs {
@@ -359,19 +359,19 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, a actor, t target
 	// 消息和图片一起写：图片必须是自己刚传、还没发出去的
 	tx, err := s.St.DB.BeginTx(ctx, nil)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	defer tx.Rollback()
 	q := s.St.Q.WithTx(tx)
 	if err := q.CreateMessage(ctx, m); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	for _, id := range req.Images {
 		n, err := q.AttachImage(ctx, db.AttachImageParams{MessageID: sql.NullString{String: m.ID, Valid: true}, ID: id, Uploader: a.id})
 		if err != nil {
-			internal(w, err)
+			httpx.Internal(w, err)
 			return
 		}
 		if n == 0 {
@@ -383,7 +383,7 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, a actor, t target
 		nids := []sql.NullString{{String: m.ID, Valid: true}}
 		imgs, err := q.ListMessageImages(ctx, nids)
 		if err != nil {
-			internal(w, err)
+			httpx.Internal(w, err)
 			return
 		}
 		for _, x := range imgs {
@@ -391,7 +391,7 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, a actor, t target
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	s.publish(ctx, t, "msg.new", dto)
@@ -428,7 +428,7 @@ func (s *Service) react(w http.ResponseWriter, r *http.Request, a actor, t targe
 		err = s.St.Q.RemoveReaction(ctx, db.RemoveReactionParams{MessageID: id, AuthorID: a.id, Emoji: req.Emoji})
 	}
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	s.publish(ctx, t, "reaction", struct {
@@ -453,7 +453,7 @@ func (s *Service) remove(w http.ResponseWriter, r *http.Request, a actor, t targ
 		return
 	}
 	if err := s.St.Q.DeleteMessage(ctx, db.DeleteMessageParams{DeletedAt: sql.NullInt64{Int64: time.Now().UnixMilli(), Valid: true}, ID: m.ID}); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if imgs, err := s.St.Q.DeleteMessageImages(ctx, sql.NullString{String: m.ID, Valid: true}); err == nil {
@@ -495,28 +495,23 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request, a actor, _ targ
 	}
 	id := ulid.Make().String()
 	if err := os.MkdirAll(media.Dir(s.DataDir), 0o700); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	path := media.Path(s.DataDir, id, ext)
 	if err := os.WriteFile(path+".tmp", b, 0o600); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if err := os.Rename(path+".tmp", path); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if err := s.St.Q.CreateAttachment(ctx, db.CreateAttachmentParams{ID: id, Uploader: a.id, Ext: ext,
 		Bytes: int64(len(b)), Width: int64(wd), Height: int64(ht), CreatedAt: time.Now().UnixMilli()}); err != nil {
 		_ = os.Remove(path)
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, ImageDTO{id, media.URL(id, ext), int64(wd), int64(ht)})
-}
-
-func internal(w http.ResponseWriter, err error) {
-	slog.Error("internal error", "err", err)
-	httpx.Error(w, http.StatusInternalServerError, "internal", "服务器出了点问题，稍后再试")
 }

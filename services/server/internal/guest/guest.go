@@ -135,11 +135,9 @@ func (s *Service) handleInfo(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func siteAdmin(u *auth.User) bool { return u.Role == "owner" || u.Role == "admin" }
-
 // canManage：站长/站点管理员、口令创建者、频道所在社区的管理员。
 func (s *Service) canManage(ctx context.Context, u *auth.User, jc db.JoinCode) bool {
-	if siteAdmin(u) || (jc.CreatedBy.Valid && jc.CreatedBy.String == u.ID) {
+	if u.SiteAdmin() || (jc.CreatedBy.Valid && jc.CreatedBy.String == u.ID) {
 		return true
 	}
 	if jc.TargetKind == "channel" {
@@ -151,11 +149,6 @@ func (s *Service) canManage(ctx context.Context, u *auth.User, jc db.JoinCode) b
 	return false
 }
 
-// RoomAccess 判断成员能否进入房间、能否管理房间里的人。
-func (s *Service) RoomAccess(ctx context.Context, u *auth.User, room string) (access, admin bool) {
-	return s.roomAccess(ctx, u, room)
-}
-
 // Current 返回当前请求的访客身份（lumo_g Cookie）及其房间、权限。
 func (s *Service) Current(r *http.Request) (g db.Guest, room string, p Perms, ok bool) {
 	g, jc, ok := s.current(r)
@@ -165,21 +158,22 @@ func (s *Service) Current(r *http.Request) (g db.Guest, room string, p Perms, ok
 	return g, jc.RoomName, perms(jc), true
 }
 
-func (s *Service) roomAccess(ctx context.Context, u *auth.User, room string) (access, admin bool) {
+// RoomAccess 判断成员能否进入房间、能否管理房间里的人。
+func (s *Service) RoomAccess(ctx context.Context, u *auth.User, room string) (access, admin bool) {
 	if id, ok := strings.CutPrefix(room, space.RoomPrefix); ok {
 		ch, err := s.St.Q.GetChannel(ctx, id)
 		if err != nil {
 			return false, false
 		}
 		role, ok := s.Space.SpaceRole(ctx, ch.SpaceID, u.ID)
-		return ok, ok && (role == "admin" || siteAdmin(u))
+		return ok, ok && (role == "admin" || u.SiteAdmin())
 	}
 	if code, ok := strings.CutPrefix(room, TempPrefix); ok {
 		jc, err := s.active(ctx, code)
 		if err != nil {
 			return false, false
 		}
-		return true, siteAdmin(u) || (jc.CreatedBy.Valid && jc.CreatedBy.String == u.ID)
+		return true, u.SiteAdmin() || (jc.CreatedBy.Valid && jc.CreatedBy.String == u.ID)
 	}
 	return false, false
 }
@@ -201,24 +195,27 @@ func (s *Service) handleMemberToken(w http.ResponseWriter, r *http.Request) {
 		errNotFound.Write(w)
 		return
 	}
-	access, _ := s.roomAccess(ctx, u, jc.RoomName)
+	role, quality, access := "member", "standard", false
+	if jc.TargetKind == "channel" {
+		// 查一次频道和角色，同时得到能否进入、角色和音质
+		if ch, err := s.St.Q.GetChannel(ctx, jc.ChannelID.String); err == nil {
+			role, access = s.Space.SpaceRole(ctx, ch.SpaceID, u.ID)
+			quality = ch.VoiceQuality
+		}
+	} else {
+		access, _ = s.RoomAccess(ctx, u, jc.RoomName)
+	}
 	if !access {
 		errNotFound.Write(w)
 		return
 	}
-	role := "member"
-	if jc.TargetKind == "channel" {
-		if ch, err := s.St.Q.GetChannel(ctx, jc.ChannelID.String); err == nil {
-			role, _ = s.Space.SpaceRole(ctx, ch.SpaceID, u.ID)
-		}
-	}
 	tok, err := s.Space.MemberToken(u, role, jc.RoomName)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{
-		"token": tok, "room": jc.RoomName, "identity": "u:" + u.ID, "voice_quality": s.voiceQuality(ctx, jc),
+		"token": tok, "room": jc.RoomName, "identity": "u:" + u.ID, "voice_quality": quality,
 	})
 }
 
@@ -315,7 +312,7 @@ func (s *Service) channelAdmin(w http.ResponseWriter, r *http.Request) (db.GetCh
 		httpx.Error(w, http.StatusNotFound, "not_found", "这个语音频道不存在了，刷新一下")
 		return ch, false
 	}
-	if role != "admin" && !siteAdmin(u) {
+	if role != "admin" && !u.SiteAdmin() {
 		httpx.Error(w, http.StatusForbidden, "forbidden", "只有管理员可以邀请访客进常驻频道")
 		return ch, false
 	}
@@ -338,7 +335,7 @@ func (s *Service) handleCreateChannelCode(w http.ResponseWriter, r *http.Request
 	req.Title = ch.Name
 	jc, err := s.insertCode(r.Context(), req, "channel", ch.ID, space.RoomName(ch.ID), auth.CurrentUser(r.Context()).ID)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, toDTO(jc))
@@ -353,7 +350,7 @@ func (s *Service) handleListChannelCodes(w http.ResponseWriter, r *http.Request)
 		ChannelID: sql.NullString{String: ch.ID, Valid: true}, ExpiresAt: s.now().UnixMilli(),
 	})
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	out := make([]codeDTO, 0, len(rows))
@@ -371,7 +368,7 @@ func (s *Service) handleRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.destroy(ctx, jc); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if u := auth.CurrentUser(ctx); !jc.CreatedBy.Valid || jc.CreatedBy.String != u.ID {
@@ -392,7 +389,7 @@ func (s *Service) destroy(ctx context.Context, jc db.JoinCode) error {
 	}
 	for _, id := range ids {
 		_ = s.St.Q.KickGuest(ctx, db.KickGuestParams{KickedAt: sql.NullInt64{Int64: now, Valid: true}, ID: id})
-		if s.online(jc.RoomName, "guest:"+id) {
+		if _, on := s.Presence.Member(jc.RoomName, "guest:"+id); on {
 			if err := s.Rooms.RemoveParticipant(ctx, jc.RoomName, "guest:"+id); err != nil {
 				slog.Warn("remove guest", "room", jc.RoomName, "err", err)
 			}
@@ -413,15 +410,6 @@ func (s *Service) destroy(ctx context.Context, jc db.JoinCode) error {
 	return nil
 }
 
-func (s *Service) online(room, identity string) bool {
-	for _, m := range s.Presence.Snapshot(room) {
-		if m.Identity == identity {
-			return true
-		}
-	}
-	return false
-}
-
 func (s *Service) handleKick(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Identity string `json:"identity"`
@@ -432,7 +420,7 @@ func (s *Service) handleKick(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := auth.CurrentUser(ctx)
 	room := r.PathValue("room")
-	access, admin := s.roomAccess(ctx, u, room)
+	access, admin := s.RoomAccess(ctx, u, room)
 	if !access {
 		errNotFound.Write(w)
 		return
@@ -484,7 +472,7 @@ func (s *Service) setReplay(w http.ResponseWriter, r *http.Request, room, identi
 func (s *Service) handleMemberReplay(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r.Context())
 	room := r.PathValue("room")
-	if access, _ := s.roomAccess(r.Context(), u, room); !access {
+	if access, _ := s.RoomAccess(r.Context(), u, room); !access {
 		errNotFound.Write(w)
 		return
 	}
@@ -578,7 +566,7 @@ func (s *Service) handleJoin(w http.ResponseWriter, r *http.Request) {
 		Ip: ip, CreatedAt: now.UnixMilli(), ExpiresAt: exp,
 	}
 	if err := s.St.Q.CreateGuest(ctx, g); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
@@ -649,7 +637,7 @@ func (s *Service) handleGuestToken(w http.ResponseWriter, r *http.Request) {
 	meta, _ := json.Marshal(map[string]any{"kind": "guest", "role": "guest", "avatar": "", "replay": false})
 	tok, err := s.Keys.Sign(lk.Claims{Subject: "guest:" + g.ID, Name: g.Nickname, Metadata: string(meta), Video: grant}, 10*time.Minute, s.now())
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{
@@ -686,7 +674,7 @@ func (s *Service) handleUpgrade(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	uid, prob, err := s.Auth.CreateAccount(ctx, req)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if prob != nil {
@@ -694,12 +682,12 @@ func (s *Service) handleUpgrade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Auth.StartSession(w, r, uid); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	_ = s.St.Q.DeleteGuest(ctx, g.ID)
 	clearCookie(w)
-	if s.online(jc.RoomName, "guest:"+g.ID) {
+	if _, on := s.Presence.Member(jc.RoomName, "guest:"+g.ID); on {
 		meta, _ := json.Marshal(map[string]any{"kind": "user", "role": "member", "avatar": "", "replay": false})
 		if err := s.Rooms.UpdateParticipant(ctx, jc.RoomName, "guest:"+g.ID, strings.TrimSpace(req.DisplayName), string(meta)); err != nil {
 			slog.Warn("upgrade participant", "err", err)
@@ -729,15 +717,6 @@ func (s *Service) Janitor(ctx context.Context) {
 	}
 }
 
-func (s *Service) idleLimit(ctx context.Context) time.Duration {
-	if v, err := s.St.Q.GetSetting(ctx, "temp_room_idle_minutes"); err == nil {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			return time.Duration(n) * time.Minute
-		}
-	}
-	return 30 * time.Minute
-}
-
 func (s *Service) tick(ctx context.Context) {
 	rows, err := s.St.Q.ListActiveTempRooms(ctx)
 	if err != nil {
@@ -745,7 +724,7 @@ func (s *Service) tick(ctx context.Context) {
 		return
 	}
 	now := s.now()
-	idle := s.idleLimit(ctx)
+	idle := time.Duration(s.Settings.Must(ctx).TempRoomIdleMinutes) * time.Minute
 	for _, t := range rows {
 		occupied := len(s.Presence.Snapshot(t.RoomName)) > 0
 		switch {
@@ -764,14 +743,8 @@ func (s *Service) tick(ctx context.Context) {
 func (s *Service) sweep(ctx context.Context) {
 	now := s.now().UnixMilli()
 	g, _ := s.St.Q.DeleteExpiredGuests(ctx, now)
-	ss, _ := s.St.Q.DeleteExpiredSessions(ctx, now)
-	jc, _ := s.St.Q.DeleteDeadJoinCodes(ctx, now)
-	if g+ss+jc > 0 {
-		slog.Info("cleanup", "guests", g, "sessions", ss, "join_codes", jc)
+	jc, _ := s.St.Q.DeleteDeadJoinCodes(ctx, now) // 过期的登录会话由 admin.Cleanup 每小时清理
+	if g+jc > 0 {
+		slog.Info("cleanup", "guests", g, "join_codes", jc)
 	}
-}
-
-func internal(w http.ResponseWriter, err error) {
-	slog.Error("internal error", "err", err)
-	httpx.Error(w, http.StatusInternalServerError, "internal", "服务器出了点问题，稍后再试")
 }

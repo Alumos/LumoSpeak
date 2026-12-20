@@ -20,6 +20,3 @@ INSERT INTO invite_uses (code, user_id, used_at) VALUES (?, ?, ?);
 
 -- name: RevokeInvite :execrows
 UPDATE invites SET revoked_at = ? WHERE code = ? AND revoked_at IS NULL;
-
--- name: GetSetting :one
-SELECT value FROM settings WHERE key = ?;

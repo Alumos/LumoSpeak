@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import { Link, ListStart, Loader2, Music2, Search } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import Segmented from '#lib/components/shell/Segmented.svelte';
-	import { ApiError } from '#lib/api/client.js';
+	import { errorText } from '#lib/api/client.js';
 	import {
 		clock,
 		isNetease,
@@ -57,7 +58,7 @@
 			}
 		} catch (e) {
 			if (id !== seq) return;
-			failed = e instanceof ApiError ? e.message : '搜索失败，稍后再试';
+			failed = errorText(e, '搜索失败，稍后再试');
 			if (src === 'ncm') ncm = [];
 			else lib = [];
 		} finally {
@@ -79,7 +80,7 @@
 			toast.success(r.note || (next ? `《${title}》下一首播放` : `已点《${title}》`));
 			if (kind !== 'lib' && link) q = '';
 		} catch (e) {
-			toast.error(e instanceof ApiError ? e.message : '没点上，稍后再试');
+			fail(e, '没点上，稍后再试');
 		} finally {
 			busy = null;
 		}

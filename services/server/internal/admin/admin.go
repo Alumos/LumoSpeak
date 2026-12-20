@@ -95,7 +95,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
 	v, err := s.Settings.Get(r.Context())
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, v)
@@ -135,7 +135,7 @@ func (s *Service) preview(ctx context.Context, v settings.Values) (Preview, erro
 		return p, err
 	}
 	if v.BackupKeep > 0 {
-		for _, b := range s.backups()[min(v.BackupKeep, len(s.backups())):] {
+		for _, b := range s.staleBackups(v.BackupKeep) {
 			p.Backups++
 			p.BackupBytes += b.size
 		}
@@ -168,7 +168,7 @@ func (s *Service) handlePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := s.preview(r.Context(), req.Settings)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, p)
@@ -190,7 +190,7 @@ func (s *Service) handleSave(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := s.preview(ctx, req.Settings)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if p.destructive() && !hmac.Equal([]byte(req.ConfirmToken), []byte(p.ConfirmToken)) {
@@ -199,7 +199,7 @@ func (s *Service) handleSave(w http.ResponseWriter, r *http.Request) {
 	}
 	changes, err := s.Settings.Save(ctx, req.Settings, auth.CurrentUser(ctx).ID)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	for _, c := range changes {
@@ -224,7 +224,7 @@ type auditDTO struct {
 func (s *Service) handleAudit(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.St.Q.ListSettingAudit(r.Context(), 100)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	out := make([]auditDTO, len(rows))
@@ -243,6 +243,12 @@ type backupFile struct {
 }
 
 // backups 列出备份文件，最新的在前。
+// staleBackups 返回最新 keep 份之外的旧备份（目录只读一次）。
+func (s *Service) staleBackups(keep int) []backupFile {
+	bs := s.backups()
+	return bs[min(keep, len(bs)):]
+}
+
 func (s *Service) backups() []backupFile {
 	dir := filepath.Join(s.DataDir, backupDir)
 	ents, err := os.ReadDir(dir)
@@ -293,7 +299,7 @@ func (s *Service) handleStorage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	c, err := s.St.Q.StorageCounts(ctx)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	v, _ := s.Settings.Get(ctx)
@@ -329,7 +335,7 @@ func (s *Service) handleStorage(w http.ResponseWriter, r *http.Request) {
 func (s *Service) handleCleanup(w http.ResponseWriter, r *http.Request) {
 	res, err := s.Cleanup(r.Context())
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, res)
@@ -388,7 +394,7 @@ func (s *Service) Cleanup(ctx context.Context) (Cleaned, error) {
 		slog.Warn("media sweep", "err", err)
 	}
 	if v.BackupKeep > 0 { // 0 表示关闭备份；已有的旧备份留给站长自己处理
-		for _, b := range s.backups()[min(v.BackupKeep, len(s.backups())):] {
+		for _, b := range s.staleBackups(v.BackupKeep) {
 			if err := os.Remove(b.path); err == nil {
 				c.Backups++
 			}
@@ -471,9 +477,4 @@ func (s *Service) Janitor(ctx context.Context) {
 			s.Daily(ctx)
 		}
 	}
-}
-
-func internal(w http.ResponseWriter, err error) {
-	slog.Error("internal error", "err", err)
-	httpx.Error(w, http.StatusInternalServerError, "internal", "服务器出了点问题，稍后再试")
 }

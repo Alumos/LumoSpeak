@@ -101,18 +101,6 @@ func (q *Queries) DeleteExpiredGuests(ctx context.Context, expiresAt int64) (int
 	return result.RowsAffected()
 }
 
-const deleteExpiredSessions = `-- name: DeleteExpiredSessions :execrows
-DELETE FROM sessions WHERE expires_at <= ?
-`
-
-func (q *Queries) DeleteExpiredSessions(ctx context.Context, expiresAt int64) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteExpiredSessions, expiresAt)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const deleteGuest = `-- name: DeleteGuest :exec
 DELETE FROM guests WHERE id = ?
 `

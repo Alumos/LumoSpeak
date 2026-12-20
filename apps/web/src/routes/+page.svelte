@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import { onDestroy, untrack } from 'svelte';
 	import {
 		ArrowLeft,
@@ -35,7 +36,7 @@
 	import DeviceCheck from '#lib/components/voice/DeviceCheck.svelte';
 	import Stage from '#lib/components/voice/Stage.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { api } from '#lib/api/client.js';
 	import type { Channel, Invite } from '#lib/api/types.js';
 	import { session } from '#lib/stores/session.svelte.js';
 	import { spaces } from '#lib/stores/spaces.svelte.js';
@@ -123,7 +124,7 @@
 		try {
 			await api('POST', '/admin/move', { identity, channel_id: channelId });
 		} catch (e) {
-			toast.error(e instanceof ApiError ? e.message : '没移动成');
+			fail(e, '没移动成');
 		}
 	}
 
@@ -134,7 +135,7 @@
 			await navigator.clipboard.writeText(url);
 			toast.success('邀请链接已复制，7 天内有效', { description: url });
 		} catch (e) {
-			toast.error(e instanceof ApiError ? e.message : '没能生成邀请链接');
+			fail(e, '没能生成邀请链接');
 		}
 	}
 </script>

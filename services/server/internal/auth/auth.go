@@ -21,6 +21,7 @@ import (
 	"lumospeak/server/internal/bootstrap"
 	"lumospeak/server/internal/httpx"
 	"lumospeak/server/internal/ratelimit"
+	"lumospeak/server/internal/settings"
 	"lumospeak/server/internal/store"
 	"lumospeak/server/internal/store/db"
 )
@@ -49,19 +50,13 @@ type Service struct {
 	regByIP *ratelimit.Limiter
 
 	Hooks Hooks
-	// SessionTTL 返回会话多久不用就过期（settings.session_ttl_days）；为空时 30 天。
-	SessionTTL func(context.Context) time.Duration
-	// ImageMaxKB 返回单张聊天图片的上限，告诉浏览器压缩到多大
-	ImageMaxKB func(context.Context) int
-	// ICP 返回备案号（未登录也返回，登录页底部要显示）
-	ICP func(context.Context) string
-	// Look 返回站点外观默认值（背景图、毛玻璃），登录页也要用
-	Look func(context.Context) Look
+	// Settings 提供会话有效期、注册方式、图片上限、备案号和站点外观；为空时（测试）用默认值。
+	Settings *settings.Service
 }
 
 func (s *Service) ttl(ctx context.Context) time.Duration {
-	if s.SessionTTL != nil {
-		if d := s.SessionTTL(ctx); d > 0 {
+	if s.Settings != nil {
+		if d := time.Duration(s.Settings.Must(ctx).SessionTTLDays) * 24 * time.Hour; d > 0 {
 			return d
 		}
 	}
@@ -79,6 +74,9 @@ type User struct {
 	Role        string `json:"site_role"`
 }
 
+// SiteAdmin：站长或站点管理员。
+func (u *User) SiteAdmin() bool { return u != nil && (u.Role == "owner" || u.Role == "admin") }
+
 type ctxKey struct{}
 
 func (s *Service) now() time.Time {
@@ -95,9 +93,9 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/auth/login", s.CSRF(http.HandlerFunc(s.handleLogin)))
 	mux.Handle("POST /api/auth/logout", s.CSRF(http.HandlerFunc(s.handleLogout)))
 	mux.Handle("POST /api/auth/register", s.CSRF(http.HandlerFunc(s.handleRegister)))
-	mux.Handle("GET /api/invites", requireAdmin(http.HandlerFunc(s.handleListInvites)))
-	mux.Handle("POST /api/invites", s.CSRF(requireAdmin(http.HandlerFunc(s.handleCreateInvite))))
-	mux.Handle("DELETE /api/invites/{code}", s.CSRF(requireAdmin(http.HandlerFunc(s.handleRevokeInvite))))
+	mux.Handle("GET /api/invites", RequireAdmin(http.HandlerFunc(s.handleListInvites)))
+	mux.Handle("POST /api/invites", s.CSRF(RequireAdmin(http.HandlerFunc(s.handleCreateInvite))))
+	mux.Handle("DELETE /api/invites/{code}", s.CSRF(RequireAdmin(http.HandlerFunc(s.handleRevokeInvite))))
 	mux.Handle("PATCH /api/me", s.CSRF(Require(http.HandlerFunc(s.handleUpdateMe))))
 	mux.Handle("POST /api/me/password", s.CSRF(Require(http.HandlerFunc(s.handleChangePassword))))
 	mux.Handle("GET /api/me/sessions", Require(http.HandlerFunc(s.handleListSessions)))
@@ -165,20 +163,16 @@ func (s *Service) handleSession(w http.ResponseWriter, r *http.Request) {
 	}
 	n, err := s.St.Q.CountOwners(r.Context())
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	resp.SetupRequired = n == 0
 	resp.Registration = s.RegistrationMode(r.Context())
-	if s.ImageMaxKB != nil {
-		resp.ImageMaxKB = s.ImageMaxKB(r.Context())
-	}
-	if s.ICP != nil {
-		resp.ICP = s.ICP(r.Context())
-	}
-	if s.Look != nil {
-		l := s.Look(r.Context())
-		resp.Look = &l
+	if s.Settings != nil {
+		// 未登录也返回：登录页要显示备案号和站点外观
+		v := s.Settings.Must(r.Context())
+		resp.ImageMaxKB, resp.ICP = v.ImageMaxKB, v.ICP
+		resp.Look = &Look{Wallpaper: v.Wallpaper, WallpaperURL: v.WallpaperURL, GlassBlur: v.GlassBlur, GlassOpacity: v.GlassOpacity}
 	}
 	httpx.JSON(w, http.StatusOK, resp)
 }
@@ -200,7 +194,7 @@ func (s *Service) handleSetup(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 	if n, err := s.St.Q.CountOwners(ctx); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	} else if n > 0 {
 		httpx.Error(w, http.StatusConflict, "already_setup", "站点已经初始化过了，直接登录吧")
@@ -208,7 +202,7 @@ func (s *Service) handleSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	want, err := bootstrap.EnsureSetupToken(s.DataDir)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if subtle.ConstantTimeCompare([]byte(strings.TrimSpace(req.Token)), []byte(want)) != 1 {
@@ -225,12 +219,12 @@ func (s *Service) handleSetup(w http.ResponseWriter, r *http.Request) {
 		ID: u.ID, Username: u.Username, DisplayName: u.DisplayName,
 		PwHash: HashPassword(req.Password), SiteRole: u.Role, CreatedAt: s.now().UnixMilli(),
 	}); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if s.Hooks.OwnerCreated != nil {
 		if err := s.Hooks.OwnerCreated(ctx, u.ID); err != nil {
-			internal(w, err)
+			httpx.Internal(w, err)
 			return
 		}
 	}
@@ -238,7 +232,7 @@ func (s *Service) handleSetup(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("remove setup token", "err", err)
 	}
 	if err := s.StartSession(w, r, u.ID); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	slog.Info("setup: owner created", "username", u.Username)
@@ -268,7 +262,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	hash := row.PwHash
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
-			internal(w, err)
+			httpx.Internal(w, err)
 			return
 		}
 		hash = dummyHash
@@ -279,7 +273,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.StartSession(w, r, row.ID); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -294,7 +288,7 @@ func (s *Service) initLoginLimits() {
 
 func (s *Service) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(CookieSession); err == nil {
-		if row, err := s.St.Q.GetSessionByTokenHash(r.Context(), hashToken(c.Value)); err == nil {
+		if row, err := s.St.Q.GetSessionByTokenHash(r.Context(), HashToken(c.Value)); err == nil {
 			_ = s.St.Q.DeleteSession(r.Context(), row.ID)
 		}
 	}
@@ -330,7 +324,7 @@ func (s *Service) StartSession(w http.ResponseWriter, r *http.Request, userID st
 		ua = ua[:256]
 	}
 	err := s.St.Q.CreateSession(r.Context(), db.CreateSessionParams{
-		ID: ulid.Make().String(), UserID: userID, TokenHash: hashToken(tok),
+		ID: ulid.Make().String(), UserID: userID, TokenHash: HashToken(tok),
 		Ua: ua, Ip: s.IP.Get(r),
 		CreatedAt: now.UnixMilli(), LastSeenAt: now.UnixMilli(), ExpiresAt: now.Add(ttl).UnixMilli(),
 	})
@@ -350,7 +344,7 @@ func (s *Service) userFromCookie(r *http.Request) *User {
 		return nil
 	}
 	ctx := r.Context()
-	row, err := s.St.Q.GetSessionByTokenHash(ctx, hashToken(c.Value))
+	row, err := s.St.Q.GetSessionByTokenHash(ctx, HashToken(c.Value))
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			slog.Warn("session lookup", "err", err)
@@ -375,14 +369,10 @@ func (s *Service) userFromCookie(r *http.Request) *User {
 	return &User{ID: u.ID, Username: u.Username, DisplayName: u.DisplayName, AvatarURL: u.AvatarUrl, Role: u.SiteRole}
 }
 
-func hashToken(t string) string {
+// HashToken 返回令牌的存储形式（SHA-256），会话和访客令牌通用。
+func HashToken(t string) string {
 	h := sha256.Sum256([]byte(t))
 	return hex.EncodeToString(h[:])
-}
-
-func internal(w http.ResponseWriter, err error) {
-	slog.Error("internal error", "err", err)
-	httpx.Error(w, http.StatusInternalServerError, "internal", "服务器出了点问题，稍后再试")
 }
 
 // Require 拒绝未登录的请求（需放在 Middleware 之后）。
@@ -395,6 +385,3 @@ func Require(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
-
-// HashToken 返回令牌的存储形式（SHA-256），会话和访客令牌通用。
-func HashToken(t string) string { return hashToken(t) }

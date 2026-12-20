@@ -2,6 +2,7 @@
 package settings
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -72,58 +73,47 @@ type Invalid struct{ Key, Message string }
 
 func (e *Invalid) Error() string { return e.Key + ": " + e.Message }
 
+// intField 是一个整数设置项：键名、字段、允许范围。zero 表示 0 也合法（意为永久）。
+// 顺序即 Validate 的检查顺序。
+type intField struct {
+	key    string
+	ptr    func(*Values) *int
+	lo, hi int
+	zero   bool
+	msg    string // 超出范围时的提示；空 = "范围是 lo–hi"
+}
+
+func (f intField) ok(n int) bool { return (f.zero && n == 0) || (n >= f.lo && n <= f.hi) }
+
+var intFields = []intField{
+	{"message_retention_days", func(v *Values) *int { return &v.MessageRetentionDays }, 7, 3650, true, "范围是 7–3650 天，0 表示永久"},
+	{"temp_room_idle_minutes", func(v *Values) *int { return &v.TempRoomIdleMinutes }, 5, 24 * 60, false, ""},
+	{"session_ttl_days", func(v *Values) *int { return &v.SessionTTLDays }, 1, 365, false, ""},
+	{"backup_keep", func(v *Values) *int { return &v.BackupKeep }, 0, 60, false, ""},
+	{"sound_limit", func(v *Values) *int { return &v.SoundLimit }, 10, 500, false, ""},
+	{"image_retention_days", func(v *Values) *int { return &v.ImageRetentionDays }, 1, 365, true, ""},
+	{"media_quota_mb", func(v *Values) *int { return &v.MediaQuotaMB }, 100, 51200, false, ""},
+	{"image_max_kb", func(v *Values) *int { return &v.ImageMaxKB }, 100, 2048, false, ""},
+	{"temp_channel_hours", func(v *Values) *int { return &v.TempChannelHours }, 1, 720, false, ""},
+	{"glass_blur", func(v *Values) *int { return &v.GlassBlur }, 0, 40, false, ""},
+	{"glass_opacity", func(v *Values) *int { return &v.GlassOpacity }, 10, 100, false, ""},
+}
+
+func validRegistration(s string) bool { return s == "invite" || s == "open" || s == "closed" }
+
+func validBotControl(s string) bool { return s == "members" || s == "admins" }
+
 func (v Values) Validate() *Invalid {
-	inRange := func(key string, n, lo, hi int) *Invalid {
-		if n < lo || n > hi {
-			return &Invalid{key, fmt.Sprintf("范围是 %d–%d", lo, hi)}
-		}
-		return nil
-	}
-	switch v.RegistrationMode {
-	case "invite", "open", "closed":
-	default:
+	if !validRegistration(v.RegistrationMode) {
 		return &Invalid{"registration_mode", "只能是 invite、open 或 closed"}
 	}
-	if v.BotControl != "members" && v.BotControl != "admins" {
+	if !validBotControl(v.BotControl) {
 		return &Invalid{"bot_control", "只能是 members 或 admins"}
 	}
-	if v.MessageRetentionDays != 0 {
-		if e := inRange("message_retention_days", v.MessageRetentionDays, 7, 3650); e != nil {
-			e.Message = "范围是 7–3650 天，0 表示永久"
-			return e
+	for _, f := range intFields {
+		if !f.ok(*f.ptr(&v)) {
+			return &Invalid{f.key, cmp.Or(f.msg, fmt.Sprintf("范围是 %d–%d", f.lo, f.hi))}
 		}
-	}
-	if e := inRange("temp_room_idle_minutes", v.TempRoomIdleMinutes, 5, 24*60); e != nil {
-		return e
-	}
-	if e := inRange("session_ttl_days", v.SessionTTLDays, 1, 365); e != nil {
-		return e
-	}
-	if e := inRange("backup_keep", v.BackupKeep, 0, 60); e != nil {
-		return e
-	}
-	if e := inRange("sound_limit", v.SoundLimit, 10, 500); e != nil {
-		return e
-	}
-	if v.ImageRetentionDays != 0 {
-		if e := inRange("image_retention_days", v.ImageRetentionDays, 1, 365); e != nil {
-			return e
-		}
-	}
-	if e := inRange("media_quota_mb", v.MediaQuotaMB, 100, 51200); e != nil {
-		return e
-	}
-	if e := inRange("image_max_kb", v.ImageMaxKB, 100, 2048); e != nil {
-		return e
-	}
-	if e := inRange("temp_channel_hours", v.TempChannelHours, 1, 720); e != nil {
-		return e
-	}
-	if e := inRange("glass_blur", v.GlassBlur, 0, 40); e != nil {
-		return e
-	}
-	if e := inRange("glass_opacity", v.GlassOpacity, 10, 100); e != nil {
-		return e
 	}
 	if !validWallpaperURL(v.WallpaperURL) {
 		return &Invalid{"wallpaper_url", "要以 https:// 开头的完整地址，最多 512 个字符"}
@@ -165,28 +155,21 @@ func validWallpaperURL(s string) bool {
 // kv 把设置编码成 settings 表的字符串值。
 func (v Values) kv() map[string]string {
 	perms, _ := json.Marshal(v.GuestPerms)
-	return map[string]string{
-		"registration_mode":      v.RegistrationMode,
-		"guest_default_perms":    string(perms),
-		"message_retention_days": strconv.Itoa(v.MessageRetentionDays),
-		"temp_room_idle_minutes": strconv.Itoa(v.TempRoomIdleMinutes),
-		"session_ttl_days":       strconv.Itoa(v.SessionTTLDays),
-		"backup_keep":            strconv.Itoa(v.BackupKeep),
-		"sound_limit":            strconv.Itoa(v.SoundLimit),
-		"image_retention_days":   strconv.Itoa(v.ImageRetentionDays),
-		"media_quota_mb":         strconv.Itoa(v.MediaQuotaMB),
-		"image_max_kb":           strconv.Itoa(v.ImageMaxKB),
-		"bot_control":            v.BotControl,
-		"icp":                    v.ICP,
-		"temp_channel_hours":     strconv.Itoa(v.TempChannelHours),
-		"wallpaper":              strconv.FormatBool(v.Wallpaper),
-		"wallpaper_url":          v.WallpaperURL,
-		"glass_blur":             strconv.Itoa(v.GlassBlur),
-		"glass_opacity":          strconv.Itoa(v.GlassOpacity),
+	m := map[string]string{
+		"registration_mode":   v.RegistrationMode,
+		"guest_default_perms": string(perms),
+		"bot_control":         v.BotControl,
+		"icp":                 v.ICP,
+		"wallpaper":           strconv.FormatBool(v.Wallpaper),
+		"wallpaper_url":       v.WallpaperURL,
 	}
+	for _, f := range intFields {
+		m[f.key] = strconv.Itoa(*f.ptr(&v))
+	}
+	return m
 }
 
-// parse 读取表中的值；缺失或无法解析的项用默认值，整体不合法时退回默认。
+// parse 读取表中的值；缺失或无法解析的项用默认值，不合法的项逐个退回默认。
 func parse(m map[string]string) Values {
 	v := Defaults()
 	if s, ok := m["registration_mode"]; ok {
@@ -207,50 +190,22 @@ func parse(m map[string]string) Values {
 	if s, ok := m["guest_default_perms"]; ok {
 		_ = json.Unmarshal([]byte(s), &v.GuestPerms)
 	}
-	for key, dst := range map[string]*int{
-		"message_retention_days": &v.MessageRetentionDays,
-		"temp_room_idle_minutes": &v.TempRoomIdleMinutes,
-		"session_ttl_days":       &v.SessionTTLDays,
-		"backup_keep":            &v.BackupKeep,
-		"sound_limit":            &v.SoundLimit,
-		"image_retention_days":   &v.ImageRetentionDays,
-		"media_quota_mb":         &v.MediaQuotaMB,
-		"image_max_kb":           &v.ImageMaxKB,
-		"temp_channel_hours":     &v.TempChannelHours,
-		"glass_blur":             &v.GlassBlur,
-		"glass_opacity":          &v.GlassOpacity,
-	} {
-		if n, err := strconv.Atoi(m[key]); err == nil {
-			*dst = n
+	for _, f := range intFields {
+		if n, err := strconv.Atoi(m[f.key]); err == nil {
+			*f.ptr(&v) = n
 		}
 	}
-	d := Defaults()
 	if v.Validate() != nil { // 逐项回退，坏掉的一项不影响其他项
-		if v.RegistrationMode != "invite" && v.RegistrationMode != "open" && v.RegistrationMode != "closed" {
+		d := Defaults()
+		if !validRegistration(v.RegistrationMode) {
 			v.RegistrationMode = d.RegistrationMode
 		}
-		if v.BotControl != "members" && v.BotControl != "admins" {
+		if !validBotControl(v.BotControl) {
 			v.BotControl = d.BotControl
 		}
-		for _, fix := range []struct {
-			n      *int
-			ok     bool
-			defval int
-		}{
-			{&v.MessageRetentionDays, v.MessageRetentionDays == 0 || (v.MessageRetentionDays >= 7 && v.MessageRetentionDays <= 3650), d.MessageRetentionDays},
-			{&v.TempRoomIdleMinutes, v.TempRoomIdleMinutes >= 5 && v.TempRoomIdleMinutes <= 1440, d.TempRoomIdleMinutes},
-			{&v.SessionTTLDays, v.SessionTTLDays >= 1 && v.SessionTTLDays <= 365, d.SessionTTLDays},
-			{&v.BackupKeep, v.BackupKeep >= 0 && v.BackupKeep <= 60, d.BackupKeep},
-			{&v.SoundLimit, v.SoundLimit >= 10 && v.SoundLimit <= 500, d.SoundLimit},
-			{&v.ImageRetentionDays, v.ImageRetentionDays >= 0 && v.ImageRetentionDays <= 365, d.ImageRetentionDays},
-			{&v.MediaQuotaMB, v.MediaQuotaMB >= 100 && v.MediaQuotaMB <= 51200, d.MediaQuotaMB},
-			{&v.ImageMaxKB, v.ImageMaxKB >= 100 && v.ImageMaxKB <= 2048, d.ImageMaxKB},
-			{&v.TempChannelHours, v.TempChannelHours >= 1 && v.TempChannelHours <= 720, d.TempChannelHours},
-			{&v.GlassBlur, v.GlassBlur >= 0 && v.GlassBlur <= 40, d.GlassBlur},
-			{&v.GlassOpacity, v.GlassOpacity >= 10 && v.GlassOpacity <= 100, d.GlassOpacity},
-		} {
-			if !fix.ok {
-				*fix.n = fix.defval
+		for _, f := range intFields {
+			if p := f.ptr(&v); !f.ok(*p) {
+				*p = *f.ptr(&d)
 			}
 		}
 	}

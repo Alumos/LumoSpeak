@@ -136,13 +136,13 @@ func (s *Service) Routes(mux *http.ServeMux) {
 
 func (s *Service) putAvatar(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r.Context())
-	url, ok := saveIcon(w, r, s.DataDir)
+	url, ok := SaveIcon(w, r, s.DataDir)
 	if !ok {
 		return
 	}
 	if err := s.St.Q.UpdateAvatar(r.Context(), db.UpdateAvatarParams{AvatarUrl: url, ID: u.ID}); err != nil {
 		media.RemoveIcon(s.DataDir, url)
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	media.RemoveIcon(s.DataDir, u.AvatarURL)
@@ -152,7 +152,7 @@ func (s *Service) putAvatar(w http.ResponseWriter, r *http.Request) {
 func (s *Service) deleteAvatar(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r.Context())
 	if err := s.St.Q.UpdateAvatar(r.Context(), db.UpdateAvatarParams{AvatarUrl: "", ID: u.ID}); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	media.RemoveIcon(s.DataDir, u.AvatarURL)
@@ -169,7 +169,7 @@ type spaceDTO struct {
 func (s *Service) listSpaces(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.St.Q.ListUserSpaces(r.Context(), auth.CurrentUser(r.Context()).ID)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	out := make([]spaceDTO, 0, len(rows))
@@ -195,7 +195,8 @@ type channelDTO struct {
 	Participants []presence.Member `json:"participants,omitempty"`
 }
 
-func (s *Service) member(ctx context.Context, spaceID, userID string) (string, bool) {
+// SpaceRole 返回用户在社区中的角色（admin | member）。
+func (s *Service) SpaceRole(ctx context.Context, spaceID, userID string) (string, bool) {
 	role, err := s.St.Q.GetMemberRole(ctx, db.GetMemberRoleParams{SpaceID: spaceID, UserID: userID})
 	return role, err == nil
 }
@@ -203,13 +204,13 @@ func (s *Service) member(ctx context.Context, spaceID, userID string) (string, b
 func (s *Service) listChannels(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	sid := r.PathValue("id")
-	if _, ok := s.member(ctx, sid, auth.CurrentUser(ctx).ID); !ok {
+	if _, ok := s.SpaceRole(ctx, sid, auth.CurrentUser(ctx).ID); !ok {
 		httpx.Error(w, http.StatusNotFound, "not_found", "这个社区不存在，或者你还没加入")
 		return
 	}
 	rows, err := s.St.Q.ListChannels(ctx, sid)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	u := auth.CurrentUser(ctx)
@@ -239,7 +240,7 @@ func (s *Service) rtcToken(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "这个语音频道不存在了，刷新一下")
 		return
 	}
-	role, ok := s.member(ctx, ch.SpaceID, u.ID)
+	role, ok := s.SpaceRole(ctx, ch.SpaceID, u.ID)
 	if !ok {
 		httpx.Error(w, http.StatusNotFound, "not_found", "这个语音频道不存在了，刷新一下")
 		return
@@ -247,19 +248,14 @@ func (s *Service) rtcToken(w http.ResponseWriter, r *http.Request) {
 	room := RoomName(ch.ID)
 	identity := "u:" + u.ID
 	if ch.UserLimit > 0 {
-		members := s.Presence.Snapshot(room)
-		already := false
-		for _, m := range members {
-			already = already || m.Identity == identity
-		}
-		if !already && int64(len(members)) >= ch.UserLimit {
+		if _, already := s.Presence.Member(room, identity); !already && int64(len(s.Presence.Snapshot(room))) >= ch.UserLimit {
 			httpx.Error(w, http.StatusConflict, "channel_full", "频道满员了，换个频道或者等等")
 			return
 		}
 	}
 	tok, err := s.MemberToken(u, role, room)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{
@@ -270,7 +266,7 @@ func (s *Service) rtcToken(w http.ResponseWriter, r *http.Request) {
 // MemberToken 为成员签发进入房间的 LiveKit 令牌（10 分钟，只用于建立连接）。
 func (s *Service) MemberToken(u *auth.User, spaceRole, room string) (string, error) {
 	role := spaceRole
-	if u.Role == "owner" || u.Role == "admin" {
+	if u.SiteAdmin() {
 		role = "admin"
 	}
 	meta, _ := json.Marshal(map[string]any{"kind": "user", "role": role, "avatar": u.AvatarURL, "replay": false})
@@ -284,11 +280,6 @@ func (s *Service) MemberToken(u *auth.User, spaceRole, room string) (string, err
 			CanPublishSources: []string{"microphone", "screen_share", "screen_share_audio"},
 		},
 	}, 10*time.Minute, time.Now())
-}
-
-// SpaceRole 返回用户在社区中的角色（admin | member）。
-func (s *Service) SpaceRole(ctx context.Context, spaceID, userID string) (string, bool) {
-	return s.member(ctx, spaceID, userID)
 }
 
 // Resolve 实现 presence.Resolver：ch_<channel_id> → 社区与频道。
@@ -315,25 +306,20 @@ func (a WSAuth) UserID(r *http.Request) (string, bool) {
 }
 
 func (a WSAuth) CanSubscribe(ctx context.Context, userID, spaceID string) bool {
-	_, ok := a.S.member(ctx, spaceID, userID)
+	_, ok := a.S.SpaceRole(ctx, spaceID, userID)
 	return ok
 }
 
-func (a WSAuth) VoiceRooms(ctx context.Context, spaceID string) []string {
+func (a WSAuth) VoiceRooms(ctx context.Context, spaceID string) []presence.VoiceRoom {
 	rows, err := a.S.St.Q.ListChannels(ctx, spaceID)
 	if err != nil {
 		return nil
 	}
-	var out []string
+	var out []presence.VoiceRoom
 	for _, c := range rows {
 		if c.Kind == "voice" {
-			out = append(out, RoomName(c.ID))
+			out = append(out, presence.VoiceRoom{Room: RoomName(c.ID), ChannelID: c.ID})
 		}
 	}
 	return out
-}
-
-func internal(w http.ResponseWriter, err error) {
-	slog.Error("internal error", "err", err)
-	httpx.Error(w, http.StatusInternalServerError, "internal", "服务器出了点问题，稍后再试")
 }

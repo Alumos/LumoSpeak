@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 )
 
@@ -19,6 +20,12 @@ func JSON(w http.ResponseWriter, status int, v any) {
 // Error 输出统一错误格式；message 面向用户，要告诉对方下一步怎么做。
 func Error(w http.ResponseWriter, status int, code, message string) {
 	JSON(w, status, map[string]apiError{"error": {Code: code, Message: message}})
+}
+
+// Internal 记录内部错误，只告诉用户稍后再试。
+func Internal(w http.ResponseWriter, err error) {
+	slog.Error("internal error", "err", err)
+	Error(w, http.StatusInternalServerError, "internal", "服务器出了点问题，稍后再试")
 }
 
 // Decode 读取 JSON 请求体（上限 64 KB）。

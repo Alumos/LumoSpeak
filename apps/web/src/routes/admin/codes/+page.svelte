@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import { Lock } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { api } from '#lib/api/client.js';
 	import type { AdminCode } from '#lib/api/types.js';
 	import { formatCode } from '#lib/api/code.js';
 	import { remaining } from '#lib/api/remaining.js';
@@ -17,7 +18,7 @@
 				codes = c;
 				now = Date.now();
 			})
-			.catch((e: unknown) => toast.error(e instanceof ApiError ? e.message : '加载失败'));
+			.catch((e: unknown) => fail(e, '加载失败'));
 	void load();
 
 	async function revoke(c: AdminCode) {
@@ -31,7 +32,7 @@
 			confirm = null;
 			await load();
 		} catch (e) {
-			toast.error(e instanceof ApiError ? e.message : '没作废成');
+			fail(e, '没作废成');
 		}
 	}
 </script>

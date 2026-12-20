@@ -1,6 +1,9 @@
 package settings
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
 
 func TestParseFallsBackPerKey(t *testing.T) {
 	v := parse(map[string]string{
@@ -65,5 +68,41 @@ func TestParseLook(t *testing.T) {
 	}
 	if d := parse(map[string]string{}); !d.Wallpaper {
 		t.Fatal("wallpaper should default on")
+	}
+}
+
+// 重构前逐项手写的范围，作为 intFields 的独立对照。
+func TestIntFieldRanges(t *testing.T) {
+	want := map[string]struct {
+		lo, hi int
+		zero   bool
+	}{
+		"message_retention_days": {7, 3650, true}, "temp_room_idle_minutes": {5, 1440, false},
+		"session_ttl_days": {1, 365, false}, "backup_keep": {0, 60, false}, "sound_limit": {10, 500, false},
+		"image_retention_days": {1, 365, true}, "media_quota_mb": {100, 51200, false},
+		"image_max_kb": {100, 2048, false}, "temp_channel_hours": {1, 720, false},
+		"glass_blur": {0, 40, false}, "glass_opacity": {10, 100, false},
+	}
+	if len(intFields) != len(want) {
+		t.Fatalf("intFields has %d entries, want %d", len(intFields), len(want))
+	}
+	for _, f := range intFields {
+		r := want[f.key]
+		for n, ok := range map[int]bool{r.lo: true, r.hi: true, r.lo - 1: r.zero && r.lo-1 == 0, r.hi + 1: false, 0: r.zero || r.lo == 0} {
+			v := Defaults()
+			*f.ptr(&v) = n
+			if e := v.Validate(); (e == nil) != ok || (e != nil && e.Key != f.key) {
+				t.Errorf("%s=%d: Validate() = %v, want ok=%v", f.key, n, e, ok)
+			}
+			p := parse(map[string]string{f.key: strconv.Itoa(n)})
+			if got := *f.ptr(&p); ok != (got == n) {
+				t.Errorf("%s=%d: parse kept %d", f.key, n, got)
+			}
+		}
+	}
+	v := Defaults()
+	v.MessageRetentionDays = 3
+	if e := v.Validate(); e == nil || e.Message != "范围是 7–3650 天，0 表示永久" {
+		t.Errorf("message_retention_days message = %v", e)
 	}
 }

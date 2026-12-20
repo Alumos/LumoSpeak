@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import { LogOut, Volume2, Hash } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -6,7 +7,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import IconPicker from '#lib/components/space/IconPicker.svelte';
-	import { api, ApiError } from '#lib/api/client.js';
+	import { api } from '#lib/api/client.js';
 	import type { AdminUserDetail } from '#lib/api/types.js';
 	import { remaining } from '#lib/api/remaining.js';
 	import { device, roleName, when } from '#lib/admin/format.js';
@@ -28,8 +29,6 @@
 	// 和服务端规则一致：站长管所有人，管理员只管成员
 	const manage = $derived(!!u && (me.site_role === 'owner' || (u.site_role === 'member' && !self)));
 	const lockRole = $derived(!u || self || u.site_role === 'owner');
-
-	const fail = (e: unknown, msg: string) => toast.error(e instanceof ApiError ? e.message : msg);
 
 	async function load() {
 		if (!userId) return;

@@ -1,9 +1,8 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import { AudioLines, Disc3, ListX, Loader2, Power } from '@lucide/svelte';
-	import { toast } from 'svelte-sonner';
 	import Segmented from '#lib/components/shell/Segmented.svelte';
 	import IconButton from '#lib/components/shell/IconButton.svelte';
-	import { ApiError } from '#lib/api/client.js';
 	import { prefs, savePrefs } from '#lib/audio/prefs.svelte.js';
 	import { music } from '#lib/music/dj.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
@@ -26,7 +25,7 @@
 		try {
 			await music.cmd(present ? 'leave' : 'join');
 		} catch (e) {
-			toast.error(e instanceof ApiError ? e.message : '操作失败');
+			fail(e, '操作失败');
 		} finally {
 			switching = false;
 		}
@@ -36,7 +35,7 @@
 		try {
 			await music.cmd('clear');
 		} catch (e) {
-			toast.error(e instanceof ApiError ? e.message : '操作失败');
+			fail(e, '操作失败');
 		}
 	}
 </script>

@@ -60,24 +60,14 @@ func (s *Service) voiceOf(ctx context.Context, userID string) (*voiceDTO, string
 	if !ok {
 		return nil, ""
 	}
-	info, ok := s.Space.Resolve(ctx, room)
-	if !ok {
-		return &voiceDTO{ChannelName: "访客房间"}, room
-	}
-	v := &voiceDTO{SpaceID: info.SpaceID, ChannelID: info.ChannelID}
-	if ch, err := s.St.Q.GetChannel(ctx, info.ChannelID); err == nil {
-		v.ChannelName = ch.Name
-	}
-	if sp, err := s.St.Q.GetSpace(ctx, info.SpaceID); err == nil {
-		v.SpaceName = sp.Name
-	}
-	return v, room
+	v := s.where(ctx, room)
+	return &v, room
 }
 
 func (s *Service) listUsers(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.St.Q.ListUsersAdmin(r.Context())
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	out := make([]userDTO, len(rows))
@@ -115,12 +105,12 @@ func (s *Service) getUser(w http.ResponseWriter, r *http.Request) {
 	}
 	sessions, err := s.St.Q.ListUserSessions(ctx, db.ListUserSessionsParams{UserID: u.ID, ExpiresAt: s.now().UnixMilli()})
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	chans, err := s.St.Q.ListChannelsByCreator(ctx, sql.NullString{String: u.ID, Valid: true})
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	out := struct {
@@ -197,7 +187,7 @@ func (s *Service) updateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		if name != u.DisplayName {
 			if err := s.St.Q.UpdateDisplayName(ctx, db.UpdateDisplayNameParams{DisplayName: name, ID: u.ID}); err != nil {
-				internal(w, err)
+				httpx.Internal(w, err)
 				return
 			}
 			changes = append(changes, "显示名 "+u.DisplayName+" → "+name)
@@ -209,7 +199,7 @@ func (s *Service) updateUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.St.Q.SetUserRole(ctx, db.SetUserRoleParams{SiteRole: *req.Role, ID: u.ID}); err != nil {
-			internal(w, err)
+			httpx.Internal(w, err)
 			return
 		}
 		changes = append(changes, "角色 "+roleName(u.SiteRole)+" → "+roleName(*req.Role))
@@ -220,7 +210,7 @@ func (s *Service) updateUser(w http.ResponseWriter, r *http.Request) {
 			at = sql.NullInt64{Int64: s.now().UnixMilli(), Valid: true}
 		}
 		if err := s.St.Q.SetUserDisabled(ctx, db.SetUserDisabledParams{DisabledAt: at, ID: u.ID}); err != nil {
-			internal(w, err)
+			httpx.Internal(w, err)
 			return
 		}
 		if *req.Disabled {
@@ -274,11 +264,11 @@ func (s *Service) resetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.St.Q.UpdatePassword(ctx, db.UpdatePasswordParams{PwHash: auth.HashPassword(req.Password), ID: u.ID}); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if err := s.St.Q.DeleteAllUserSessions(ctx, u.ID); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	oplog.Write(ctx, s.St, actor, "user.password", u.DisplayName, "")
@@ -301,7 +291,7 @@ func (s *Service) putAvatar(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.St.Q.UpdateAvatar(ctx, db.UpdateAvatarParams{AvatarUrl: url, ID: u.ID}); err != nil {
 		media.RemoveIcon(s.DataDir, url)
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	media.RemoveIcon(s.DataDir, u.AvatarUrl)
@@ -319,7 +309,7 @@ func (s *Service) deleteAvatar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.St.Q.UpdateAvatar(ctx, db.UpdateAvatarParams{AvatarUrl: "", ID: u.ID}); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	media.RemoveIcon(s.DataDir, u.AvatarUrl)
@@ -338,7 +328,7 @@ func (s *Service) deleteSession(w http.ResponseWriter, r *http.Request) {
 	}
 	n, err := s.St.Q.DeleteUserSession(ctx, db.DeleteUserSessionParams{ID: r.PathValue("sid"), UserID: u.ID})
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if n == 0 {
@@ -366,7 +356,7 @@ type codeDTO struct {
 func (s *Service) listCodes(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.St.Q.ListActiveJoinCodes(r.Context(), s.now().UnixMilli())
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	out := make([]codeDTO, len(rows))
@@ -388,7 +378,7 @@ func (s *Service) listCodes(w http.ResponseWriter, r *http.Request) {
 func (s *Service) listLog(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.St.Q.ListAdminLog(r.Context(), 200)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	type entry struct {

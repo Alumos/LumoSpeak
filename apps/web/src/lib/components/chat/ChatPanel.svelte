@@ -1,10 +1,10 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import { tick } from 'svelte';
 	import { ImagePlus, SendHorizontal, SmilePlus, Trash2, X } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import Avatar from '#lib/components/voice/Avatar.svelte';
-	import { ApiError } from '#lib/api/client.js';
 	import { EMOJIS, type Conversation, type Message } from '#lib/chat/conversation.svelte.js';
 	import { render } from '#lib/chat/markdown.js';
 	import { prepareImage } from '#lib/chat/image.js';
@@ -37,8 +37,6 @@
 	let pending = $state<{ key: number; preview: string; id?: string }[]>([]);
 	let seq = 0;
 	const ready = $derived(pending.every((p) => p.id));
-
-	const fail = (e: unknown, msg: string) => toast.error(e instanceof ApiError ? e.message : msg);
 
 	$effect(() => {
 		const c = conv;

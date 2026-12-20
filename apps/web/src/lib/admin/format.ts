@@ -33,6 +33,17 @@ export const when = (ms: number) =>
 		minute: '2-digit'
 	});
 
+/** 字节数换成 B / KB / MB / GB / TB。 */
+export function bytes(n = 0): string {
+	const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+	let i = 0;
+	while (n >= 1024 && i < u.length - 1) {
+		n /= 1024;
+		i++;
+	}
+	return `${i ? n.toFixed(1) : n} ${u[i]}`;
+}
+
 export const roleName: Record<string, string> = { owner: '站长', admin: '管理员', member: '成员' };
 
 const LABELS: Record<string, string> = {

@@ -1,7 +1,6 @@
 <script lang="ts">
+	import { fail } from '#lib/fail.js';
 	import { ListStart, X } from '@lucide/svelte';
-	import { toast } from 'svelte-sonner';
-	import { ApiError } from '#lib/api/client.js';
 	import { clock, music } from '#lib/music/dj.svelte.js';
 	import type { DjTrack } from '#lib/rtc/session.svelte.js';
 	import Cover from './Cover.svelte';
@@ -11,9 +10,7 @@
 	let over = $state<number | null>(null);
 
 	const run = (action: string, extra?: Record<string, unknown>) =>
-		music
-			.cmd(action, extra)
-			.catch((e: unknown) => toast.error(e instanceof ApiError ? e.message : '操作失败'));
+		music.cmd(action, extra).catch((e: unknown) => fail(e, '操作失败'));
 
 	function drop(to: number) {
 		if (dragging) void run('reorder', { id: dragging, to });

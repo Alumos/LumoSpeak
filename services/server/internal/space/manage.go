@@ -24,9 +24,6 @@ import (
 // MaxTempChannels 是每人同时拥有的临时频道上限。
 const MaxTempChannels = 3
 
-// IsAdmin 判断站点管理员（站长也算）。
-func IsAdmin(u *auth.User) bool { return u != nil && (u.Role == "owner" || u.Role == "admin") }
-
 func (s *Service) manageRoutes(mux *http.ServeMux) {
 	write := func(h http.HandlerFunc) http.Handler { return s.Auth.CSRF(auth.Require(h)) }
 	admin := func(h http.HandlerFunc) http.Handler { return s.Auth.CSRF(auth.RequireAdmin(h)) }
@@ -77,18 +74,18 @@ func (s *Service) createSpace(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UnixMilli()
 	tx, err := s.St.DB.BeginTx(ctx, nil)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	defer tx.Rollback()
 	q := s.St.Q.WithTx(tx)
 	id := ulid.Make().String()
 	if err := q.CreateSpace(ctx, db.CreateSpaceParams{ID: id, Name: name, OwnerID: auth.CurrentUser(ctx).ID, CreatedAt: now}); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if err := q.AddAllUsersToSpace(ctx, db.AddAllUsersToSpaceParams{SpaceID: id, JoinedAt: now}); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	for i, ch := range []struct{ kind, name string }{{"text", "闲聊"}, {"voice", "语音"}} {
@@ -96,12 +93,12 @@ func (s *Service) createSpace(w http.ResponseWriter, r *http.Request) {
 			ID: ulid.Make().String(), SpaceID: id, Kind: ch.kind, Name: ch.name, Position: int64(i),
 			VoiceQuality: "standard", CreatedAt: now,
 		}); err != nil {
-			internal(w, err)
+			httpx.Internal(w, err)
 			return
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	oplog.Write(ctx, s.St, auth.CurrentUser(ctx), "space.create", name, "")
@@ -127,7 +124,7 @@ func (s *Service) updateSpace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.St.Q.UpdateSpace(r.Context(), db.UpdateSpaceParams{Name: name, Icon: sp.Icon, ID: sp.ID}); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if name != sp.Name {
@@ -145,7 +142,7 @@ func (s *Service) deleteSpace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n, err := s.St.Q.CountSpaces(ctx); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	} else if n <= 1 {
 		httpx.Error(w, http.StatusConflict, "last_space", "至少要留一个房间")
@@ -153,11 +150,11 @@ func (s *Service) deleteSpace(w http.ResponseWriter, r *http.Request) {
 	}
 	chans, err := s.St.Q.ListChannels(ctx, sp.ID)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	if err := s.St.Q.DeleteSpace(ctx, sp.ID); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	for _, c := range chans {
@@ -177,13 +174,13 @@ func (s *Service) putSpaceIcon(w http.ResponseWriter, r *http.Request) {
 		errSpaceGone(w)
 		return
 	}
-	url, ok := saveIcon(w, r, s.DataDir)
+	url, ok := SaveIcon(w, r, s.DataDir)
 	if !ok {
 		return
 	}
 	if err := s.St.Q.UpdateSpace(ctx, db.UpdateSpaceParams{Name: sp.Name, Icon: url, ID: sp.ID}); err != nil {
 		media.RemoveIcon(s.DataDir, url)
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	media.RemoveIcon(s.DataDir, sp.Icon)
@@ -199,7 +196,7 @@ func (s *Service) deleteSpaceIcon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.St.Q.UpdateSpace(ctx, db.UpdateSpaceParams{Name: sp.Name, Icon: "", ID: sp.ID}); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	media.RemoveIcon(s.DataDir, sp.Icon)
@@ -207,8 +204,8 @@ func (s *Service) deleteSpaceIcon(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// saveIcon 读取请求体里的图片（浏览器已裁成正方形并压缩）并保存。头像上传也用它。
-func saveIcon(w http.ResponseWriter, r *http.Request, dataDir string) (string, bool) {
+// SaveIcon 读取请求体里的图片（浏览器已裁成正方形并压缩）并保存。头像上传也用它。
+func SaveIcon(w http.ResponseWriter, r *http.Request, dataDir string) (string, bool) {
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, media.IconMaxBytes+1))
 	if err != nil || len(b) > media.IconMaxBytes {
 		httpx.Error(w, http.StatusRequestEntityTooLarge, "too_large", "图片最大 256 KB")
@@ -220,11 +217,6 @@ func saveIcon(w http.ResponseWriter, r *http.Request, dataDir string) (string, b
 		return "", false
 	}
 	return url, true
-}
-
-// SaveIcon 供其他包（头像）复用同一套校验。
-func SaveIcon(w http.ResponseWriter, r *http.Request, dataDir string) (string, bool) {
-	return saveIcon(w, r, dataDir)
 }
 
 func errSpaceGone(w http.ResponseWriter) {
@@ -247,7 +239,7 @@ func (s *Service) createChannel(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := auth.CurrentUser(ctx)
 	sid := r.PathValue("id")
-	if _, ok := s.member(ctx, sid, u.ID); !ok {
+	if _, ok := s.SpaceRole(ctx, sid, u.ID); !ok {
 		errSpaceGone(w)
 		return
 	}
@@ -269,7 +261,7 @@ func (s *Service) createChannel(w http.ResponseWriter, r *http.Request) {
 		ID: ulid.Make().String(), SpaceID: sid, Kind: req.Kind, Name: name, VoiceQuality: "standard",
 		CreatedAt: now.UnixMilli(), CreatedBy: sql.NullString{String: u.ID, Valid: true},
 	}
-	if IsAdmin(u) {
+	if u.SiteAdmin() {
 		if req.Hours != nil {
 			if *req.Hours < 0 || *req.Hours > maxChannelHours {
 				httpx.Error(w, http.StatusBadRequest, "bad_hours", "时效最长一年，0 表示永久")
@@ -287,7 +279,7 @@ func (s *Service) createChannel(w http.ResponseWriter, r *http.Request) {
 			CreatedBy: ch.CreatedBy, ExpiresAt: sql.NullInt64{Int64: now.UnixMilli(), Valid: true},
 		})
 		if err != nil {
-			internal(w, err)
+			httpx.Internal(w, err)
 			return
 		}
 		if n >= MaxTempChannels {
@@ -299,12 +291,12 @@ func (s *Service) createChannel(w http.ResponseWriter, r *http.Request) {
 	}
 	pos, err := s.St.Q.NextChannelPosition(ctx, sid)
 	if err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	ch.Position = pos
 	if err := s.St.Q.CreateChannel(ctx, ch); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	s.channelsChanged(sid)
@@ -334,7 +326,7 @@ func (s *Service) applyLimits(w http.ResponseWriter, limit *int64, quality *stri
 
 // canManage：管理员管所有频道；普通用户只能管自己建的临时频道。
 func canManage(u *auth.User, ch db.GetChannelRow) bool {
-	return IsAdmin(u) || (ch.ExpiresAt.Valid && ch.CreatedBy.Valid && ch.CreatedBy.String == u.ID)
+	return u.SiteAdmin() || (ch.ExpiresAt.Valid && ch.CreatedBy.Valid && ch.CreatedBy.String == u.ID)
 }
 
 func (s *Service) updateChannel(w http.ResponseWriter, r *http.Request) {
@@ -358,7 +350,7 @@ func (s *Service) updateChannel(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Name = name
 	}
-	if !IsAdmin(u) && (req.Hours != nil || req.UserLimit != nil || req.VoiceQuality != nil) {
+	if !u.SiteAdmin() && (req.Hours != nil || req.UserLimit != nil || req.VoiceQuality != nil) {
 		httpx.Error(w, http.StatusForbidden, "forbidden", "临时频道只能改名字")
 		return
 	}
@@ -376,7 +368,7 @@ func (s *Service) updateChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.St.Q.UpdateChannel(ctx, p); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	s.channelsChanged(ch.SpaceID)
@@ -392,7 +384,7 @@ func (s *Service) deleteChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.St.Q.DeleteChannel(ctx, ch.ID); err != nil {
-		internal(w, err)
+		httpx.Internal(w, err)
 		return
 	}
 	s.closeVoice(ctx, ch.ID, ch.Kind)
