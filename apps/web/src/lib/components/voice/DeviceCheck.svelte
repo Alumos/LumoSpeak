@@ -5,7 +5,7 @@
 	import Segmented from '#lib/components/shell/Segmented.svelte';
 	import { Slider } from '#lib/components/ui/slider/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { listDevices } from '#lib/audio/mic.js';
+	import { listDevices, micProblem, micProblemText } from '#lib/audio/mic.js';
 	import { flag, level } from '#lib/audio/level.js';
 	import {
 		denoise,
@@ -59,16 +59,14 @@
 		list.find((d) => d.deviceId === id)?.label || list[0]?.label || '默认';
 
 	async function init() {
+		error = '';
 		try {
 			const mic = await voice.ensureMic();
 			({ inputs, outputs } = await listDevices());
 			prefs.micId ||= mic.deviceId;
 			ready = true;
 		} catch (e) {
-			error =
-				e instanceof DOMException && e.name === 'NotAllowedError'
-					? '浏览器没有允许使用麦克风，点地址栏左侧的图标打开权限'
-					: '找不到可用的麦克风';
+			error = micProblemText[micProblem(e)];
 		}
 	}
 	// 显示期间持有麦克风；页面转到后台 30 秒后放手（不在语音里时麦克风随之关闭），回到前台再拿
@@ -168,8 +166,19 @@
 
 <div class="mx-auto flex w-full max-w-[420px] flex-col gap-6 p-6">
 	{#if error}
-		<p class="text-text-2">{error}</p>
+		<div class="flex items-center justify-between gap-3">
+			<p class="text-text-2">{error}</p>
+			<button
+				class="h-9 shrink-0 rounded-md bg-bg-3 px-3 text-sm hover:bg-line-strong"
+				onclick={() => void init()}
+			>
+				重试
+			</button>
+		</div>
 	{:else}
+		{#if voice.askMic}
+			<p class="text-text-2">请在浏览器弹窗里允许麦克风</p>
+		{/if}
 		<div class="grid gap-2">
 			<Label>麦克风</Label>
 			<Select.Root type="single" value={prefs.micId} onValueChange={setMic} disabled={!ready}>

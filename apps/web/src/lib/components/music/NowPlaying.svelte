@@ -19,7 +19,11 @@
 	import type { DjState } from '#lib/rtc/session.svelte.js';
 	import Cover from './Cover.svelte';
 
-	let { dj }: { dj: DjState } = $props();
+	let {
+		dj,
+		hasLyrics = false,
+		lyricsOpen = $bindable(false)
+	}: { dj: DjState; hasLyrics?: boolean; lyricsOpen?: boolean } = $props();
 
 	let tick = $state(performance.now());
 	let scrub = $state<number | null>(null); // 拖动进度条时的预览位置
@@ -46,12 +50,27 @@
 	const seekable = $derived(music.control && dur > 0);
 </script>
 
-<div class="flex items-center gap-3.5">
+{#snippet cover()}
 	<Cover
 		src={dj.now?.cover}
 		size={64}
 		class="rounded-lg shadow-[0_10px_24px_-10px_rgb(0_0_0/0.8)]"
 	/>
+{/snippet}
+
+<div class="flex items-center gap-3.5">
+	{#if hasLyrics}
+		<button
+			class="shrink-0 rounded-lg transition-transform outline-none hover:scale-105 focus-visible:ring-2 focus-visible:ring-music/60 active:scale-95"
+			aria-label="歌词"
+			aria-pressed={lyricsOpen}
+			onclick={() => (lyricsOpen = !lyricsOpen)}
+		>
+			{@render cover()}
+		</button>
+	{:else}
+		{@render cover()}
+	{/if}
 	<div class="min-w-0 flex-1">
 		{#if dj.now}
 			<p class="truncate text-md font-medium" title={dj.now.title}>{dj.now.title}</p>

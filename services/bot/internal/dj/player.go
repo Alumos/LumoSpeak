@@ -80,7 +80,7 @@ type Notice struct {
 
 type Now struct {
 	Track
-	PosMs int64 `json:"pos_ms"` // 发布状态那一刻的位置；客户端按收到的时刻自己往后推
+	PosMs int64 `json:"pos_ms"` // 发布状态那一刻的位置；客户端按收到的时刻自己往后推（loading 时不推）
 }
 
 type State struct {
@@ -88,6 +88,7 @@ type State struct {
 	Now     *Now    `json:"now"`
 	Queue   []Track `json:"queue"`
 	Paused  bool    `json:"paused"`
+	Loading bool    `json:"loading,omitempty"` // 正在取歌，还没出声：进度停在 pos_ms
 	Volume  float64 `json:"volume"`
 	Mode    string  `json:"mode"` // off | all（列表循环）| one（单曲循环）
 	CanPrev bool    `json:"can_prev"`
@@ -121,10 +122,15 @@ type Manager struct {
 	Library    *Library
 	NCM        *ncm.Client // nil：不启用网易云
 
-	testStream func(ctx context.Context, t Track) error // 测试用：替代真正的推流
+	// 测试用：替代真正的推流（出声时调用 began）和状态发布
+	testStream  func(ctx context.Context, t Track, began func()) error
+	testPublish func(State)
 
 	mu      sync.Mutex
 	players map[string]*Player
+
+	lyricMu sync.Mutex
+	lyrics  map[string]*lyricEntry // 按网易云歌曲 ID
 }
 
 type Player struct {
@@ -141,6 +147,7 @@ type Player struct {
 	notice *Notice
 	posMs  int64
 	at     time.Time // posMs 对应的时刻
+	live   bool      // 当前这个流已经出声；取歌、转码期间为 false，进度不走
 	paused bool
 	resume chan struct{} // 暂停时非 nil，恢复时关闭
 	volume float64
@@ -208,6 +215,7 @@ func (m *Manager) ensure(name string) (*Player, error) {
 func (p *Player) connectLocked() error {
 	cb := lksdk.NewRoomCallback()
 	cb.OnDisconnected = func() { go p.close() }
+	cb.OnParticipantConnected = func(*lksdk.RemoteParticipant) { p.refresh() }
 	// 自己签令牌：要更新自己的 attributes（canUpdateOwnMetadata），不需要订阅别人的声音
 	yes, no := true, false
 	at := auth.NewAccessToken(p.m.Keys.Key, p.m.Keys.Secret)
@@ -268,14 +276,14 @@ func (p *Player) posLocked() int64 {
 	if p.now == nil {
 		return 0
 	}
-	if p.paused {
+	if p.paused || !p.live {
 		return p.posMs
 	}
 	return p.posMs + time.Since(p.at).Milliseconds()
 }
 
 func (p *Player) stateLocked() State {
-	s := State{Present: p.room != nil && !p.closed, Queue: append([]Track{}, p.queue...), Paused: p.paused, Volume: p.volume,
+	s := State{Present: p.room != nil && !p.closed, Queue: append([]Track{}, p.queue...), Paused: p.paused, Loading: p.now != nil && !p.live, Volume: p.volume,
 		Mode: p.modeLocked(), CanPrev: len(p.hist) > 0 || p.now != nil, Notice: p.notice}
 	if p.now != nil {
 		s.Now = &Now{Track: *p.now, PosMs: p.posLocked()}
@@ -284,11 +292,36 @@ func (p *Player) stateLocked() State {
 }
 
 func (p *Player) publishLocked() {
+	if p.m.testPublish != nil {
+		p.m.testPublish(p.stateLocked())
+		return
+	}
 	if p.room == nil || p.closed {
 		return
 	}
 	b, _ := json.Marshal(p.stateLocked())
 	p.room.LocalParticipant.SetAttributes(map[string]string{AttrState: string(b)})
+}
+
+// refresh 有人进房时重新发布一次：attributes 里的 pos_ms 是上次发布时的位置，
+// 晚进来的人按收到的时刻往后推会偏小。
+func (p *Player) refresh() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.now != nil && !p.closed {
+		p.publishLocked()
+	}
+}
+
+// began 在第 gen 个流写出第一个音频包时调用：进度从这里开始走。已经换流的旧协程不算。
+func (p *Player) began(gen int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.gen != gen || p.closed || p.live {
+		return
+	}
+	p.live, p.at = true, time.Now()
+	p.publishLocked()
 }
 
 func (p *Player) setPausedLocked(v bool) {
@@ -313,7 +346,7 @@ func (p *Player) startLocked(t *Track, startMs int64) {
 	}
 	p.gen++
 	p.setPausedLocked(false)
-	p.now, p.posMs, p.at = t, startMs, time.Now()
+	p.now, p.posMs, p.at, p.live = t, startMs, time.Now(), false
 	if t == nil {
 		return
 	}
@@ -388,10 +421,11 @@ func failText(t Track, err error) string {
 
 func (p *Player) run(ctx context.Context, gen int, t Track, startMs int64) {
 	var err error
+	began := func() { p.began(gen) }
 	if p.m.testStream != nil {
-		err = p.m.testStream(ctx, t)
+		err = p.m.testStream(ctx, t, began)
 	} else {
-		err = p.stream(ctx, t, startMs)
+		err = p.stream(ctx, t, startMs, began)
 	}
 	if ctx.Err() != nil {
 		return // 被跳过、跳转或离开
@@ -416,8 +450,8 @@ func (p *Player) pauseCh() chan struct{} {
 	return p.resume
 }
 
-// stream 把一首歌按实时速度写进轨道。
-func (p *Player) stream(ctx context.Context, t Track, startMs int64) error {
+// stream 把一首歌按实时速度写进轨道，写出第一个音频包时调用 began。
+func (p *Player) stream(ctx context.Context, t Track, startMs int64, began func()) error {
 	var in Input
 	switch t.Kind {
 	case KindLib:
@@ -451,7 +485,7 @@ func (p *Player) stream(ctx context.Context, t Track, startMs int64) error {
 	}
 	timer := time.NewTimer(0)
 	defer timer.Stop()
-	next := time.Now()
+	next, first := time.Now(), true
 	for {
 		if ch := p.pauseCh(); ch != nil {
 			select {
@@ -473,6 +507,11 @@ func (p *Player) stream(ctx context.Context, t Track, startMs int64) error {
 		}
 		if err := p.track.WriteSample(media.Sample{Data: pkt, Duration: d}, nil); err != nil {
 			return err
+		}
+		if first {
+			first = false
+			next = time.Now() // 打开音源花掉的时间不算落后
+			began()
 		}
 		next = next.Add(d)
 		wait := time.Until(next)

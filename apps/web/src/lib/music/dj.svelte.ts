@@ -2,6 +2,7 @@
 import { api } from '#lib/api/client.js';
 import { session } from '#lib/stores/session.svelte.js';
 import { voice, type DjState } from '#lib/rtc/session.svelte.js';
+import type { Lyrics } from './lyrics.js';
 
 export interface LibItem {
 	id: string;
@@ -64,6 +65,11 @@ class Music {
 		return api<NcmSong[]>('GET', `${this.base()}/netease?q=${encodeURIComponent(q)}`);
 	}
 
+	/** 当前曲目的歌词，不需要点歌权限 */
+	lyrics() {
+		return api<Lyrics>('GET', `${this.base()}/lyrics`);
+	}
+
 	/** 发一条指令；返回里的 note 是给点歌人看的说明（比如歌单跳过了几首）。 */
 	cmd(action: string, extra: Record<string, unknown> = {}) {
 		return api<{ note?: string }>('POST', this.base(), { action, ...extra });
@@ -72,10 +78,10 @@ class Music {
 
 export const music = new Music();
 
-/** 当前播放位置（毫秒），按收到状态的本地时刻往后推。 */
+/** 当前播放位置（毫秒），按收到状态的本地时刻往后推；暂停和取歌期间停住。 */
 export function position(dj: DjState, now: number): number {
 	if (!dj.now) return 0;
-	const p = dj.now.pos_ms + (dj.paused ? 0 : now - dj.at);
+	const p = dj.now.pos_ms + (dj.paused || dj.loading ? 0 : now - dj.at);
 	return dj.now.dur_ms ? Math.min(p, dj.now.dur_ms) : p;
 }
 

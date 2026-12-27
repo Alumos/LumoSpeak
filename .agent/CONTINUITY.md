@@ -1,6 +1,8 @@
 # LumoSpeak — CONTINUITY
 
 ## [PLANS]
+- 2026-12-27T09:10+08:00 [USER] 两个分支一起开 PR → [CODE] 已合并到 Alumos/voice-join-and-lyrics（无文本冲突），原分支不动；合并 PR、发版由负责人决定。
+- ~~2026-12-27T08:58+08:00 [CODE] 分支 Alumos/edge-first-join-audio 待负责人决定合并；合并前后按 docs/08-edge-voice-checklist.md 在 Windows Edge 上验证。netease-lyrics-quality 分支也可能改 session.svelte.ts，合并时注意。~~ → 被上一条取代；Windows Edge 验证仍待做。
 - 2026-12-09T12:07Z [USER] 目标：浏览器端实时语音（射击游戏开黑），小范围私用，类 Discord；极致性能/网络传输、美观、功能多但易用易懂；后续音乐 Bot；docker compose 部署 VPS；GitHub Actions 构建。
 - 2026-12-09T12:40Z [CODE] 设计文档已完成，下一步按 docs/06-roadmap.md 从 M0（骨架 + compose + CI）开始实施。
 - 2026-12-09T13:24Z [CODE] M0 代码完成；下一步：用户建 GitHub 仓库并推送 → CI 验证镜像构建 → VPS 上 docker compose up -d 验收 M0 → 开始 M1（默认社区/语音频道、rtc-token、webhook→/ws、试音页）。
@@ -12,6 +14,7 @@
 - ~~2026-12-18T13:00+08:00 [USER] 要求为 Windows 客户端单列目录并写企业级开发文档 → [CODE] apps/desktop/（README + docs/00–08 + adr/0001–0005，均为"提议"）。下一步：站长做 D0 评审（01-prd §8 的 Q1–Q5、全部 ADR）→ D0 技术验证（WebView2 远端站点通话、Raw Input 真实游戏后台收键、窗口隐藏后语音与说话事件）。未经评审不写客户端代码。~~ → 被下一条取代（改为全原生）。
 - 2026-12-18T14:25+08:00 [USER] 客户端改为**全原生**（性能优先：内存、延迟；同时要美观）→ [CODE] apps/desktop/docs 全部按全原生重写（文档 0.2）。下一步：站长 D0 评审（01 §8 Q1–Q6、ADR-0003/0006–0011）→ D0 四项技术验证（Slint vs gpui 对比原型、WASAPI+nnnoiseless+LiveKit 音频链路、协议原型、Raw Input 真机）。未经评审不写客户端代码。
 ## [DECISIONS]
+- 2026-12-27T08:58+08:00 [USER] 同意按“最小修复方案”修复首次进房。[CODE] 进房不等麦克风；openMic 与 connect 谁后完成谁触发 publishMic()；自动重进时上次没拿到麦克风就不再弹窗，由用户点重试；诊断只写控制台 [voice]，不新增上报。
 - 2026-12-09T12:40Z [USER] 采纳架构：LiveKit SFU（自托管）+ Go lumo-api（SQLite）+ Go lumo-bot + SvelteKit SPA + ~~Caddy~~（13:20Z 取消，见下）；详见 docs/01-architecture.md。
 - 2026-12-09T12:40Z [USER] 采纳 UI：三栏草图（服务器栏 / 频道树内嵌成员 / 语音舞台 + 播放条 + 音效板 + 底部控制条），深色主题；组件库 shadcn-svelte + Lucide；见 docs/03-ui-design.md。
 - 2026-12-09T12:40Z [USER] 需求：支持注册用户 + 无注册“房间号+密码”访客直连。
@@ -51,8 +54,12 @@
 - 2026-12-18T12:12+08:00 [USER] 重新讨论 Windows 客户端（取代 M6"不做"的方向待定，UNCONFIRMED）：建议 Rust + Tauri 2 复用 Svelte 前端（档 A：全局 PTT/托盘/迷你窗），原生音频核心（档 B）待 VPS 延迟实测后再定。
 - 2026-12-18T13:00+08:00 [CODE] 客户端方案（apps/desktop/docs，提议状态）：Rust 1.100 + Tauri 2.13 外壳加载远端站点网页（后端零改动，SameSite=Lax Cookie 同源可用）；全局按键首选 Raw Input（RIDEV_INPUTSINK，不吞键），低级钩子作兼容模式；迷你窗 / 悬浮层用本地页面、由主窗口推送 roster/speaking；说话事件取自 duck-worklet 检测器翻转（音频线程，不受后台节流）；原生音频推迟（ADR-0004）；客户端独立版本 desktop-vX.Y.Z、更新清单放固定标签滚动 Release（desktop-stable / desktop-beta），不标记为仓库 latest。
 - 2026-12-18T14:25+08:00 [USER] 采纳全原生方案（ADR-0006 取代 0001/0002/0004/0005）。[CODE] 提议：直接接入现有协议、后端零改动（0007）；自管 WASAPI（IAudioClient3）+ nnnoiseless + 自研混音，不用 LiveKit PlatformAudio（0008）；管理后台 / 访客 / 初始化留在浏览器（0009）；界面 Slint 优先、D0 与 gpui 对比定稿（0010）；Velopack 安装更新（0011）；毛玻璃用预模糊壁纸，不做实时模糊。
-
+- 2026-12-27T08:56+08:00 [USER] “说话时压低音乐”默认改为关闭；同意做歌词和播放进度修正，响度均衡、音质选择这次不做。
+- 2026-12-27T08:56+08:00 [CODE] 歌词不放进 lumo.dj（每次状态变化都会给全房间重发），走 GET /rooms/{room}/bot/lyrics 与访客版，只读、不需要点歌权限；Bot 按歌曲 ID 缓存 100 首，同一首并发只请求一次，失败不缓存。
+- 2026-12-27T08:56+08:00 [CODE] 播放进度从写出第一个音频包起算（Player.live / began(gen)），之前状态带 loading；有人进房时 Bot 重新发布一次状态。
+- 2026-12-27T09:00+08:00 [USER] 老用户的“说话时压低音乐”也一次性重置为关闭。[CODE] `lumo.voice` 加版本号 v（此前没有版本机制）：读到没有 v 的旧数据时只把 duck 当作 false，其余保留；读取时不写回，任何一次保存都会带上 v，之后本人打开的不再重置。
 ## [PROGRESS]
+- 2026-12-27T08:58+08:00 [TOOL] 首次进房修复完成（本地提交，未推送）：session/mic/context、VoiceNotice.svelte、ControlBar、DeviceCheck，新增 session.test.ts。修复前新测试 21/21 失败，修复后全部通过；真实 Chrome 159 页面 9 个场景通过（LiveKit 与接口用替身）。真实 Edge、真实 LiveKit、双人听感 UNCONFIRMED。
 - 2026-12-09T12:40Z [TOOL] 新增 README.md、AGENTS.md、docs/01–06（共约 900 行）；仓库仍非 git 仓库，无代码。
 - 2026-12-09T13:20Z [TOOL] docs 全面改为 7881 单端口、无 Caddy 方案；05-deployment.md 重写。
 - 2026-12-09T13:35Z [TOOL] 05/01/04 文档改为内部网络方案，对外端口表只剩 7881 TCP+UDP。
@@ -74,6 +81,8 @@
 - 2026-12-12T11:05+08:00 [TOOL] v0.4.0 发布：4a5b6cd（毛玻璃可调、背景图来源、手机适配）、982e7ae Prepare v0.4.0（README、compose.1panel 三处镜像），标签 v0.4.0；ci 与 release 成功，GHCR 两个镜像均有 v0.4.0，GitHub Release 附 compose.1panel.yaml。包含 v0.3.0 之后的 UI 改版（e392ab2）与网易云点歌（d3bdfdb）。无数据库变更。待 VPS 上验收：手机上真实房间的聊天浮层、音乐面板、访客页。
 
 ## [DISCOVERIES]
+- 2026-12-27T08:58+08:00 [TOOL] livekit-client 2.26.2 的 LocalTrack.stop() 不区分外部传入的音轨，room.disconnect() 会停掉已发布的那条。旧代码每次进房都发布同一条 mic.track，切频道、断开重进、自动重进后发布的可能是已结束的轨（别人听不到）→ 改为每次发布 clone()。测试替身与真实 Chrome 均见旧轨 ended；线上是否因此无声 UNCONFIRMED。另：leave() 原来不递增 joinSeq，连接中点断开后旧流程仍会进房，已修。
+- 2026-12-27T08:45+08:00 [TOOL] 用户反馈 Edge 首次进入连麦不可用（只调查，未修复）：Chrome 159 + 全新上下文 + 假麦克风 + LiveKit 替身下，getUserMedia 一直不返回（等同授权弹窗未处理）时 connect() 停在 connecting 20 秒以上、无提示、不连 LiveKit，断开重进也无效（session.svelte.ts:221/279/291）；允许后立即连上。麦克风可用后无手势时 AudioContext 也是 running，自动播放拦截不像主因。真实 Edge 未复现，是否为该用户的原因 UNCONFIRMED。
 - 2026-12-09T12:07Z [ASSUMPTION] 浏览器失焦无法捕获全局热键 → 网页版默认语音激活，按键说话需 M6 Tauri 桌面壳。
 - 2026-12-10T10:00+08:00 [USER] M6 桌面版不做，只用浏览器（取代上一条里“按键说话需 M6”的计划）。路线图开发到此结束，剩余工作是 VPS 实测。
 - 2026-12-09T12:40Z [ASSUMPTION] WebRTC ICE 候选会暴露 rtc 公网 IP，CDN 无法隐藏源站 IP。
@@ -134,6 +143,8 @@
 - 2026-12-20T16:30+08:00 [USER] 站点套了腾讯云 EdgeOne CDN。[TOOL] 官方文档（1552/73071，2025-06-26 更新）：EdgeOne WebSocket 超时为空闲超时（无数据收发即断），上限 300 秒，未写总时长上限；LiveKit v1.13.11 信令每 5 秒 ping（pkg/rtc/participant.go:92），/ws 每 25 秒 ping，空闲超时不会断信令。[CODE] 疑点：connect() 重进时把任何 4xx 视为"明确拒绝"（session.svelte.ts 的 refused），CDN 的 WAF/CC 拦截或 429 也会让重进永久放弃，提示"出了点问题，稍后再试"，与"刷新可恢复"吻合——UNCONFIRMED，待 EdgeOne 安全日志/掉线提示确认。
 - 2026-12-20T17:30+08:00 [TOOL] 掉线修复 + 全仓精简完成（未提交）：ApiError.refused（只信带错误码的 4xx、429 除外）替换重进时"任何 4xx 都放弃"；session.unhook() 修重连时 panner/回放 tap 泄漏。死代码：x/tools deadcode（server/bot）与前端引用统计均无（ncm.DecryptEAPI 为跨包测试辅助，保留）。服务端：staleBackups 修 backups() 双读可能越界；口令进频道单次查询；WS sub 去 N+1（VoiceRooms 直接给 ChannelID）；auth 改用 settings.Service（删 GetSetting/DeleteExpiredSessions 查询）；httpx.Internal、User.SiteAdmin、Presence.Member、media.SweepDir/ServeFile/IDRe 收拢重复；5 对纯转调包装合并；settings 整数项改 intFields 表驱动（TestIntFieldRanges 对照旧范围，变异测试可抓）。Bot：ncmOn 包装、defVolume/m.all()、joinCookie。前端：errorText/fail 统一 34 处错误提示、admin 概览只轮询 online、bytes()、wsOrigin()、subscribe()。make check 全绿、make web 成功；59 文件 +531/−698。未做（后续）：网易云 URL 缓存、seek 不重下、echo 共用 AudioContext、ducker/回放共用 MediaStreamSource、persisted() 存储统一、音乐 playhead/run 去重、sync.Once 限流器、tmp+rename 去重、SaveIcon 权限。
 - 2026-12-20T17:05+08:00 [TOOL] v0.4.3 发布：50edcdb（CDN 拦截/限流时继续重进 + 全仓精简）、6a7a633 Prepare v0.4.3（两份 README 版本行、compose.1panel 三处镜像），轻量标签 v0.4.3；ci 与两个 release 全绿，GHCR lumospeak / lumospeak-bot 均有 v0.4.3；GitHub Release 手动创建并附 compose.1panel.yaml（release 工作流只推镜像，不建 Release）。下一步：用户在 VPS 升级后关 EdgeOne 直连对照测试，记录掉线时间与提示文字；仍掉线则查 VPS LiveKit 日志 reason。
+- 2026-12-27T08:56+08:00 [TOOL] 网易云 eapi /api/song/lyric/v1 不登录可用：lrc、tlyric 为 LRC 文本，开头混有 {"t":0,"c":[…]} 的制作人员 JSON 行；纯音乐带 pureMusic，未收录带 uncollected。
+- ~~2026-12-27T08:56+08:00 [CODE] 语音偏好整份存在 localStorage `lumo.voice`：以前存过任何一项的浏览器都带着 duck:true，新默认值对它们不生效，也分不清是否本人选择。未做迁移，待用户决定。~~ → 2026-12-27T09:00+08:00 已被用户决定取代：老用户也一次性重置为关闭（见 DECISIONS）。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。
@@ -149,3 +160,5 @@
 - 2026-12-13T12:07Z [TOOL] v0.4.2 发布：7fc4f09（闪避移到音频线程）、9cf3d63 Prepare v0.4.2（README 版本行、compose.1panel 三处镜像），轻量标签 v0.4.2，ci 与 release 全绿，GHCR 两个镜像均有 v0.4.2，GitHub Release 附 compose.1panel.yaml。用户自行升级部署；待验证浏览器里的闪避手感。
 - 2026-12-18T13:00+08:00 [TOOL] 新增 apps/desktop/（16 个 Markdown，约 1380 行），同步 README / README.zh-CN 路线图 M6 行、docs/06 M6 状态、AGENTS.md 入口；相对链接脚本校验全部有效。纯文档改动，未运行构建 / 测试；未提交。
 - 2026-12-18T14:25+08:00 [TOOL] apps/desktop 文档 0.2：重写 README、01/02/03/04/05/06/07/08，调整 00；新增 ADR 0006–0011，0001/0002/0004/0005 标记为被 0006 取代；根 README 两版 M6 行改为全原生。链接与章节引用脚本校验通过。纯文档，未提交。
+- 2026-12-27T08:56+08:00 [TOOL] 分支 Alumos/netease-lyrics-quality 三个本地提交（闪避默认关、播放进度基准、逐行歌词加翻译），未推送。经 scripts/hostenv.sh：web lint/check/51 个测试、两个 Go 模块 gofmt/vet/staticcheck/test -race、make web server bot 全过；无界面 Chrome 用模拟数据验证桌面与手机宽度。未验证：真实 LiveKit 房间（CI bot-live 需推送后才跑）、真机触屏、Safari / Firefox。已知：播放中途网络卡顿超过 200 ms 时进度仍会比声音快（player.go stream 不追赶）。
+- 2026-12-27T09:00+08:00 [TOOL] 闪避一次性重置完成（同分支第 4 个本地提交，未推送）：web 格式 / lint / check / 61 个测试 / 构建全过；未在真实老用户浏览器上验证。

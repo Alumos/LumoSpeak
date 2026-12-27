@@ -118,6 +118,12 @@ func TestAPIAuth(t *testing.T) {
 	if c := get("/rooms/ch:x", tok(ServerIdentity, strings.Repeat("x", 32))); c != 401 {
 		t.Fatalf("wrong secret %d", c)
 	}
+	if c := get("/lyrics?room=ch:x", ""); c != 401 {
+		t.Fatalf("lyrics without token %d", c)
+	}
+	if c := get("/lyrics?room=ch:x", tok(ServerIdentity, keys.Secret)); c != 200 {
+		t.Fatalf("lyrics %d", c)
+	}
 	if c := get("/rooms/ch:x", tok(ServerIdentity, keys.Secret)); c != 200 {
 		t.Fatalf("ok token %d", c)
 	}
