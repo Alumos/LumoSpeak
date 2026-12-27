@@ -40,6 +40,8 @@ export interface DjState {
 	now: (DjTrack & { pos_ms: number }) | null;
 	queue: DjTrack[];
 	paused: boolean;
+	/** 正在取歌，还没出声：进度停在 pos_ms */
+	loading?: boolean;
 	volume: number;
 	mode?: DjMode;
 	can_prev?: boolean;

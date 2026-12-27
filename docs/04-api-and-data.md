@@ -146,7 +146,7 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | POST | `/spaces/{id}/sounds` | multipart：`name`（1–20 字）+ `file`（24 kHz 单声道 16 位 PCM WAV，≤ 5 秒、≤ 300 KB，否则 400 `bad_audio`）；达到 `sound_limit` 时 409；每人每分钟 10 次 |
 | DELETE | `/sounds/{id}` | 上传者本人，或社区 / 站点管理员 |
 | GET | `/sounds/{id}.wav` | 文件，公开（ID 不可猜，房间里的访客也要能播放），`Cache-Control: public, max-age=31536000, immutable`，可走 CDN。存放在 `data/media/sounds/`，每天清理库里没有记录的孤儿文件 |
-| GET | `/rooms/{room}/bot` | 播放状态 `{present, now, queue, paused, volume, mode, can_prev, notice, control}`；`control` 表示自己能否控制。歌曲条目 `{id, kind: lib|url|ncm, title, artist?, cover?, by, dur_ms}`；`mode` 为 `off|all|one`；`notice {id, text}` 是要提示所有人的消息（如某首播放失败被跳过），客户端按 id 去重。没部署 Bot 时 503 `bot_disabled` |
+| GET | `/rooms/{room}/bot` | 播放状态 `{present, now, queue, paused, loading?, volume, mode, can_prev, notice, control}`；`control` 表示自己能否控制。歌曲条目 `{id, kind: lib|url|ncm, title, artist?, cover?, by, dur_ms}`；`mode` 为 `off|all|one`；`notice {id, text}` 是要提示所有人的消息（如某首播放失败被跳过），客户端按 id 去重。没部署 Bot 时 503 `bot_disabled` |
 | GET | `/rooms/{room}/bot/library?q=` | 搜索本地曲库（路径子串，最多 50 条）：`[{id, title}]` |
 | GET | `/rooms/{room}/bot/netease?q=` | 搜索网易云单曲（最多 30 条）：`[{id, title, artist, album, cover, dur_ms, tag}]`，`tag` 为 `VIP|付费|无版权` 表示多半播不了。要有点歌权限；每人每分钟 60 次 |
 | POST | `/rooms/{room}/bot` | `{action, ...}`：`play {kind: lib|url|ncm, ref, next?}` 点歌（Bot 不在就自动进房；不带 ref 为继续；`next` 插到下一首）。`ncm` 的 ref 是歌曲 ID、歌曲 / 歌单链接、`163cn.tv` 短链或分享文案；`url` 的 ref 若是网易云链接也按网易云处理。播不了时 422 `ncm_vip_required|ncm_no_copyright|…`，风控或连不上 503。成功返回状态外加 `note`（如“已加入歌单《x》的 30 首，跳过 5 首播不了的”）。其余指令：`pause`、`skip`、`prev`、`seek {ms}`、`volume {volume: 0–1}`、`mode {mode: off|all|one}`、`shuffle`、`clear`、`reorder {id, to}`、`remove {id}`、`join`、`leave`。点歌人取服务端身份；`bot_control=admins` 时只有房间管理员可用，访客还要口令有 `music` 权限；每人每分钟 30 条 |
@@ -156,7 +156,7 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | GET | `/admin/netease/qr?key=` | 轮询：`{status: waiting|scanned|confirmed|expired}`。`confirmed` 时 lumo-server 把 Cookie 写进 `data/netease-cookie.txt`（0600），不返回给浏览器，记操作记录 `netease.login` |
 | DELETE | `/admin/netease` | 退出：删除 Cookie 文件并通知 Bot，记 `netease.logout` |
 
-播放状态由 Bot 写在自己参与者的 attributes `lumo.dj` 里，房间里所有人直接从 LiveKit 收到（含晚进来的人），不经过 `/ws`。客户端按收到状态的本地时刻推算播放进度。
+播放状态由 Bot 写在自己参与者的 attributes `lumo.dj` 里，房间里所有人直接从 LiveKit 收到（含晚进来的人），不经过 `/ws`。客户端按收到状态的本地时刻推算播放进度：`pos_ms` 是发布那一刻的位置，所以有人进房时 Bot 会重新发布一次；取歌、转码还没出声时带 `loading: true`，进度停在 `pos_ms`，写出第一个音频包时去掉并重新起算。
 
 ### 3.5 内部接口
 

@@ -25,7 +25,7 @@ func ids(ts []Track) string {
 	return strings.Join(out, ",")
 }
 
-func blockStream(ctx context.Context, _ Track) error {
+func blockStream(ctx context.Context, _ Track, _ func()) error {
 	<-ctx.Done()
 	return nil
 }
@@ -94,7 +94,7 @@ func TestQueueControls(t *testing.T) {
 
 func TestFailureNotice(t *testing.T) {
 	fail := &ncm.Error{Code: "vip_required", Message: "需要网易云会员，播不了"}
-	m := &Manager{testStream: func(ctx context.Context, tr Track) error {
+	m := &Manager{testStream: func(ctx context.Context, tr Track, _ func()) error {
 		if tr.Ref == "bad" {
 			return fail
 		}

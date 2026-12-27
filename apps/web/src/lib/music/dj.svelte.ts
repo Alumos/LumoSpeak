@@ -72,10 +72,10 @@ class Music {
 
 export const music = new Music();
 
-/** 当前播放位置（毫秒），按收到状态的本地时刻往后推。 */
+/** 当前播放位置（毫秒），按收到状态的本地时刻往后推；暂停和取歌期间停住。 */
 export function position(dj: DjState, now: number): number {
 	if (!dj.now) return 0;
-	const p = dj.now.pos_ms + (dj.paused ? 0 : now - dj.at);
+	const p = dj.now.pos_ms + (dj.paused || dj.loading ? 0 : now - dj.at);
 	return dj.now.dur_ms ? Math.min(p, dj.now.dur_ms) : p;
 }
 

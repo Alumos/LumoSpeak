@@ -12,6 +12,7 @@ describe('dj helpers', () => {
 	it('advances position while playing and clamps to duration', () => {
 		expect(position({ ...base, paused: false, now }, 1500)).toBe(1500);
 		expect(position({ ...base, paused: true, now }, 9000)).toBe(1000);
+		expect(position({ ...base, paused: false, loading: true, now }, 9000)).toBe(1000);
 		expect(position({ ...base, paused: false, now }, 99000)).toBe(5000);
 		expect(position({ ...base, paused: false, now: { ...now, dur_ms: 0 } }, 99000)).toBe(99000);
 		expect(position({ ...base, paused: false, now: null }, 5)).toBe(0);
