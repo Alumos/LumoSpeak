@@ -128,6 +128,9 @@ type Manager struct {
 
 	mu      sync.Mutex
 	players map[string]*Player
+
+	lyricMu sync.Mutex
+	lyrics  map[string]*lyricEntry // 按网易云歌曲 ID
 }
 
 type Player struct {

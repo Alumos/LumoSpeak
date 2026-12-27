@@ -2,6 +2,7 @@
 import { api } from '#lib/api/client.js';
 import { session } from '#lib/stores/session.svelte.js';
 import { voice, type DjState } from '#lib/rtc/session.svelte.js';
+import type { Lyrics } from './lyrics.js';
 
 export interface LibItem {
 	id: string;
@@ -62,6 +63,11 @@ class Music {
 
 	searchNetease(q: string) {
 		return api<NcmSong[]>('GET', `${this.base()}/netease?q=${encodeURIComponent(q)}`);
+	}
+
+	/** 当前曲目的歌词，不需要点歌权限 */
+	lyrics() {
+		return api<Lyrics>('GET', `${this.base()}/lyrics`);
 	}
 
 	/** 发一条指令；返回里的 note 是给点歌人看的说明（比如歌单跳过了几首）。 */

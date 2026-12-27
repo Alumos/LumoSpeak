@@ -70,6 +70,8 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/guest/bot", s.Auth.CSRF(s.guest(s.handleCommand)))
 	mux.Handle("GET /api/rooms/{room}/bot/netease", s.member(s.handleNetease))
 	mux.Handle("GET /api/guest/bot/netease", s.guest(s.handleNetease))
+	mux.Handle("GET /api/rooms/{room}/bot/lyrics", s.member(s.handleLyrics))
+	mux.Handle("GET /api/guest/bot/lyrics", s.guest(s.handleLyrics))
 
 	// 网易云账号：全站共用一个，只有站长和管理员能扫码登录或退出
 	admin := func(h http.HandlerFunc) http.Handler { return auth.RequireAdmin(h) }
@@ -182,6 +184,11 @@ func (s *Service) handleNetease(w http.ResponseWriter, r *http.Request, a actor,
 		q = string([]rune(q)[:100])
 	}
 	s.forward(w, r.Context(), "GET", "/netease/search?q="+url.QueryEscape(q), nil, nil)
+}
+
+// handleLyrics：当前曲目的歌词。和播放状态一样，能进房就能看，不需要点歌权限。
+func (s *Service) handleLyrics(w http.ResponseWriter, r *http.Request, _ actor, room string) {
+	s.forward(w, r.Context(), "GET", "/lyrics?room="+url.QueryEscape(room), nil, nil)
 }
 
 func (s *Service) handleAccount(w http.ResponseWriter, r *http.Request) {

@@ -73,6 +73,11 @@ func (a *API) Handler() http.Handler {
 		songs, err := a.M.NCM.Search(r.Context(), q, 30)
 		a.writeNCM(w, songs, err)
 	}))
+	// 当前曲目的歌词；不放进 lumo.dj，免得每次状态变化都给全房间重发
+	mux.HandleFunc("GET /lyrics", func(w http.ResponseWriter, r *http.Request) {
+		l, err := a.M.Lyrics(r.Context(), r.URL.Query().Get("room"))
+		a.writeNCM(w, l, err)
+	})
 	mux.HandleFunc("GET /netease/account", a.ncmOn(func(w http.ResponseWriter, r *http.Request) {
 		acc, err := a.M.NCM.Account(r.Context())
 		a.writeNCM(w, acc, err)

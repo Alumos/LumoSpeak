@@ -149,8 +149,9 @@ settings_audit (id, key, old_value, new_value, changed_by, changed_at)  -- 设�
 | GET | `/rooms/{room}/bot` | 播放状态 `{present, now, queue, paused, loading?, volume, mode, can_prev, notice, control}`；`control` 表示自己能否控制。歌曲条目 `{id, kind: lib|url|ncm, title, artist?, cover?, by, dur_ms}`；`mode` 为 `off|all|one`；`notice {id, text}` 是要提示所有人的消息（如某首播放失败被跳过），客户端按 id 去重。没部署 Bot 时 503 `bot_disabled` |
 | GET | `/rooms/{room}/bot/library?q=` | 搜索本地曲库（路径子串，最多 50 条）：`[{id, title}]` |
 | GET | `/rooms/{room}/bot/netease?q=` | 搜索网易云单曲（最多 30 条）：`[{id, title, artist, album, cover, dur_ms, tag}]`，`tag` 为 `VIP|付费|无版权` 表示多半播不了。要有点歌权限；每人每分钟 60 次 |
+| GET | `/rooms/{room}/bot/lyrics` | 当前曲目的歌词：`{id, synced, lines: [{t, text, tr?}]}`。`id` 是队列条目 ID（切歌后据此丢掉旧结果），`t` 为毫秒，`tr` 为翻译；`synced=false` 表示没有时间轴。没在播、不是网易云的歌、纯音乐或没有歌词时 `lines` 为空。能进房就能看，不需要点歌权限；网易云连不上时 502 / 503 |
 | POST | `/rooms/{room}/bot` | `{action, ...}`：`play {kind: lib|url|ncm, ref, next?}` 点歌（Bot 不在就自动进房；不带 ref 为继续；`next` 插到下一首）。`ncm` 的 ref 是歌曲 ID、歌曲 / 歌单链接、`163cn.tv` 短链或分享文案；`url` 的 ref 若是网易云链接也按网易云处理。播不了时 422 `ncm_vip_required|ncm_no_copyright|…`，风控或连不上 503。成功返回状态外加 `note`（如“已加入歌单《x》的 30 首，跳过 5 首播不了的”）。其余指令：`pause`、`skip`、`prev`、`seek {ms}`、`volume {volume: 0–1}`、`mode {mode: off|all|one}`、`shuffle`、`clear`、`reorder {id, to}`、`remove {id}`、`join`、`leave`。点歌人取服务端身份；`bot_control=admins` 时只有房间管理员可用，访客还要口令有 `music` 权限；每人每分钟 30 条 |
-| GET/POST | `/guest/bot`、GET `/guest/bot/library`、GET `/guest/bot/netease` | 访客版（访客 Cookie 只发往 `/api/guest`），房间即访客所在房间 |
+| GET/POST | `/guest/bot`、GET `/guest/bot/library`、GET `/guest/bot/netease`、GET `/guest/bot/lyrics` | 访客版（访客 Cookie 只发往 `/api/guest`），房间即访客所在房间 |
 | GET | `/admin/netease` | 站长 / 管理员：网易云账号 `{logged_in, nickname, avatar, vip}` |
 | POST | `/admin/netease/qr` | 生成扫码登录：`{key, url}`，前端把 `url` 画成二维码 |
 | GET | `/admin/netease/qr?key=` | 轮询：`{status: waiting|scanned|confirmed|expired}`。`confirmed` 时 lumo-server 把 Cookie 写进 `data/netease-cookie.txt`（0600），不返回给浏览器，记操作记录 `netease.login` |

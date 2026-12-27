@@ -6,6 +6,8 @@
 	import { prefs, savePrefs } from '#lib/audio/prefs.svelte.js';
 	import { music } from '#lib/music/dj.svelte.js';
 	import { voice } from '#lib/rtc/session.svelte.js';
+	import type { Lyrics as LyricsData } from '#lib/music/lyrics.js';
+	import Lyrics from './Lyrics.svelte';
 	import NowPlaying from './NowPlaying.svelte';
 	import QueueList from './QueueList.svelte';
 	import MusicPicker from './MusicPicker.svelte';
@@ -18,6 +20,32 @@
 	// 队列空的时候直接打开点歌页
 	$effect(() => {
 		if (present && dj && !dj.now && !dj.queue.length) tab = 'pick';
+	});
+
+	// 歌词：换歌时取一次；没有歌词或取不到就保持队列
+	let lyrics = $state.raw<LyricsData | null>(null);
+	let fetching = $state(false);
+	let lyricsOpen = $state(false);
+	const hasLyrics = $derived(!!lyrics);
+	// 换歌取词的空档先留白，不闪回队列
+	const lyricsShown = $derived(lyricsOpen && (hasLyrics || fetching));
+	const lyricsFor = $derived(dj?.now?.kind === 'ncm' ? dj.now.id : '');
+	$effect(() => {
+		const id = lyricsFor;
+		lyrics = null;
+		fetching = !!id;
+		if (!id) return;
+		let stale = false;
+		music
+			.lyrics()
+			.then((l) => {
+				if (!stale && l.id === id && l.lines.length) lyrics = l;
+			})
+			.catch(() => {})
+			.finally(() => {
+				if (!stale) fetching = false;
+			});
+		return () => (stale = true);
 	});
 
 	async function power() {
@@ -76,31 +104,47 @@
 
 	{#if present && dj}
 		<section class="px-4 pb-3">
-			<NowPlaying {dj} />
+			<NowPlaying {dj} {hasLyrics} bind:lyricsOpen />
 		</section>
-		<div class="flex items-center gap-2 border-t border-line px-4 pt-3">
-			<Segmented
-				size="sm"
-				label="音乐面板"
-				class="flex-1"
-				options={[
-					{ value: 'queue', label: dj.queue.length ? `队列 ${dj.queue.length}` : '队列' },
-					...(music.control ? [{ value: 'pick' as const, label: '点歌' }] : [])
-				]}
-				value={tab}
-				onchange={(v: 'queue' | 'pick') => (tab = v)}
-			/>
-			{#if tab === 'queue' && music.control && dj.queue.length}
-				<IconButton label="清空队列" class="size-8 hover:text-danger" onclick={() => void clear()}>
-					<ListX />
-				</IconButton>
-			{/if}
-		</div>
-		<div class="flex h-[min(340px,42vh)] flex-col pt-2 pb-2">
-			{#if tab === 'queue' || !music.control}
-				<div class="min-h-0 flex-1 overflow-y-auto px-2"><QueueList queue={dj.queue} /></div>
-			{:else}
-				<MusicPicker class="flex-1 px-4" />
+		<div class="relative">
+			<!-- 歌词盖在队列上；队列只是藏起来，高度、搜索内容和滚动位置都不变 -->
+			<div class={[lyricsShown && 'invisible']}>
+				<div class="flex items-center gap-2 border-t border-line px-4 pt-3">
+					<Segmented
+						size="sm"
+						label="音乐面板"
+						class="flex-1"
+						options={[
+							{ value: 'queue', label: dj.queue.length ? `队列 ${dj.queue.length}` : '队列' },
+							...(music.control ? [{ value: 'pick' as const, label: '点歌' }] : [])
+						]}
+						value={tab}
+						onchange={(v: 'queue' | 'pick') => (tab = v)}
+					/>
+					{#if tab === 'queue' && music.control && dj.queue.length}
+						<IconButton
+							label="清空队列"
+							class="size-8 hover:text-danger"
+							onclick={() => void clear()}
+						>
+							<ListX />
+						</IconButton>
+					{/if}
+				</div>
+				<div class="flex h-[min(340px,42vh)] flex-col pt-2 pb-2">
+					{#if tab === 'queue' || !music.control}
+						<div class="min-h-0 flex-1 overflow-y-auto px-2"><QueueList queue={dj.queue} /></div>
+					{:else}
+						<MusicPicker class="flex-1 px-4" />
+					{/if}
+				</div>
+			</div>
+			{#if lyricsShown}
+				<div class="absolute inset-0 border-t border-line">
+					{#if lyrics}
+						{#key lyrics.id}<Lyrics {dj} {lyrics} />{/key}
+					{/if}
+				</div>
 			{/if}
 		</div>
 	{:else if music.control}

@@ -325,6 +325,9 @@ func TestM4Bot(t *testing.T) {
 	if code := kiwi.do("POST", rn, map[string]any{"action": "skip"}, nil); code != 403 {
 		t.Fatalf("member under admins-only %d", code)
 	}
+	if code := kiwi.do("GET", rn+"/lyrics", nil, nil); code != 200 || bot.last.Path != "/lyrics?room="+lkRoom { // 没有控制权也能看歌词
+		t.Fatalf("member lyrics %d %s", code, bot.last.Path)
+	}
 	if code := owner.do("POST", rn, map[string]any{"action": "skip"}, nil); code != 200 {
 		t.Fatalf("owner skip %d", code)
 	}
@@ -354,6 +357,18 @@ func TestM4Bot(t *testing.T) {
 	}
 	if code := g.do("GET", "/api/guest/bot/netease?q=x", nil, nil); code != 403 {
 		t.Fatalf("guest search without music %d", code)
+	}
+	if code := g.do("GET", "/api/guest/bot/lyrics?room=other", nil, nil); code != 200 || bot.last.Path != "/lyrics?room="+lkRoom {
+		t.Fatalf("guest lyrics %d %s", code, bot.last.Path)
+	}
+	if code := g.do("GET", rn+"/lyrics", nil, nil); code != 401 {
+		t.Fatalf("guest lyrics on member path %d", code)
+	}
+	if code := newClient(t, ts).do("GET", "/api/guest/bot/lyrics", nil, nil); code != 401 {
+		t.Fatalf("anonymous lyrics %d", code)
+	}
+	if code := kiwi.do("GET", "/api/rooms/ch_nope/bot/lyrics", nil, nil); code != 404 {
+		t.Fatalf("lyrics of unknown room %d", code)
 	}
 	if code := g.do("GET", rn, nil, nil); code != 401 { // 访客不能走成员路径指定房间
 		t.Fatalf("guest on member path %d", code)
