@@ -2,6 +2,7 @@
 import {
 	ConnectionState,
 	DisconnectReason,
+	LocalAudioTrack,
 	RemoteAudioTrack,
 	Room,
 	RoomEvent,
@@ -14,11 +15,11 @@ import {
 } from 'livekit-client';
 import { api, ApiError } from '#lib/api/client.js';
 import { wsOrigin } from '#lib/api/ws.js';
-import { MicGraph } from '#lib/audio/mic.js';
+import { MicGraph, micPermission, micProblem, type MicProblem } from '#lib/audio/mic.js';
 import { denoise, prefs } from '#lib/audio/prefs.svelte.js';
 import { setVolume, volumeOf } from '#lib/audio/volumes.svelte.js';
 import { MusicDucker } from '#lib/audio/duck.js';
-import { audioCtx, sleepAudio, wakeAudio } from '#lib/audio/context.js';
+import { audioCtx, audioState, sleepAudio, wakeAudio } from '#lib/audio/context.js';
 
 export const DJ_IDENTITY = 'bot:dj';
 
@@ -144,8 +145,25 @@ class VoiceSession {
 	error = $state('');
 	dj = $state<DjState | null>(null);
 
+	// 麦克风和进房各走各的：没就绪或失败时留在房间里只听
+	micState = $state<'off' | 'loading' | 'waiting' | 'ready' | MicProblem>('off');
+	micOn = $state(false); // 已经发布到当前房间
+	private micPerm = $state<PermissionState | 'unknown' | ''>('');
+	/** 浏览器正等用户允许麦克风（已授权时只是在启动设备，不提示）。 */
+	get askMic() {
+		return this.micState === 'waiting' && this.micPerm !== '' && this.micPerm !== 'granted';
+	}
+	get micProblem(): MicProblem | null {
+		const s = this.micState;
+		return s === 'denied' || s === 'missing' || s === 'busy' || s === 'failed' ? s : null;
+	}
+	audioBlocked = $state(false); // 浏览器没让声音播出来，要用户点一下
+
 	mic: MicGraph | null = null;
 	private room: Room | null = null;
+	private joined: Room | null = null; // 已连上、可以发布的房间；离开时立即清空
+	private publishing: Room | null = null;
+	private hd = false;
 	private pub: LocalTrackPublication | null = null;
 	private audioBox: HTMLElement | null = null;
 	// 远端声音走全页共用的 AudioContext，每路插一个 StereoPannerNode 做左右声像（docs/02 §5.5）
@@ -218,24 +236,124 @@ class VoiceSession {
 	/** 确保麦克风音频图存在（试音页和进房共用）。并发调用共用同一次创建，不会开两路麦克风。 */
 	async ensureMic(): Promise<MicGraph> {
 		if (this.mic) return this.mic;
-		this.micP ??= MicGraph.create({
-			deviceId: prefs.micId || undefined,
-			denoise: denoise(),
-			mode: prefs.mode,
-			threshold: prefs.threshold
-		}).then(
-			(m) => {
-				this.mic = m;
-				this.micP = null;
-				this.releaseMicSoon(); // 创建期间所有人都放手了
-				return m;
-			},
-			(e: unknown) => {
-				this.micP = null;
-				throw e;
-			}
-		);
+		this.micP ??= this.openMic();
 		return this.micP;
+	}
+
+	private async openMic(): Promise<MicGraph> {
+		const used = denoise();
+		this.micState = 'loading';
+		this.micPerm = '';
+		try {
+			const m = await MicGraph.create({
+				deviceId: prefs.micId || undefined,
+				denoise: used,
+				mode: prefs.mode,
+				threshold: prefs.threshold,
+				onAsk: () => {
+					this.micState = 'waiting';
+					void this.checkMicPerm('mic wait');
+				}
+			});
+			this.mic = m;
+			this.micState = 'ready';
+			void this.checkMicPerm('mic ready');
+			if (denoise() !== used) void m.useDevice(prefs.micId || undefined, denoise()).catch(() => {});
+			this.releaseMicSoon(); // 创建期间所有人都放手了
+			void this.publishMic();
+			return m;
+		} catch (e) {
+			this.micState = micProblem(e);
+			void this.checkMicPerm('mic failed', e);
+			this.releaseMicSoon();
+			throw e;
+		} finally {
+			this.micP = null;
+		}
+	}
+
+	private async checkMicPerm(stage: string, e?: unknown) {
+		this.micPerm = await micPermission();
+		this.log(stage, e);
+	}
+
+	/** 麦克风失败后重试；在房间里时成功就直接发布。 */
+	async retryMic() {
+		await this.ensureMic().catch(() => {});
+		await this.publishMic();
+	}
+
+	/**
+	 * 把麦克风发布到当前房间。连上房间和麦克风就绪谁后到就由谁触发，重复调用没有副作用。
+	 * 每次发布一份克隆：livekit-client 断开时会停掉已发布的音轨，停了就不能再用。
+	 */
+	private async publishMic() {
+		const { mic, joined: room } = this;
+		if (!mic || !room || !this.canSpeak || this.pub || this.publishing === room) return;
+		this.publishing = room;
+		const track = new LocalAudioTrack(mic.track.clone(), undefined, true);
+		try {
+			// 等待期间改过的静音、闭听、发言方式要先生效
+			const muted = this.micMuted || this.deafened;
+			mic.set({ muted, mode: prefs.mode, threshold: prefs.threshold });
+			if (muted) await track.mute();
+			if (this.joined !== room) return track.stop();
+			const pub = await room.localParticipant.publishTrack(track, {
+				source: Track.Source.Microphone,
+				dtx: true,
+				red: true,
+				audioPreset: { maxBitrate: this.hd ? 48_000 : 32_000 }
+			});
+			if (this.joined !== room) return track.stop();
+			this.pub = pub;
+			this.micOn = true;
+			this.micState = 'ready';
+			this.log('publish');
+		} catch (e) {
+			track.stop();
+			if (this.joined !== room) return;
+			this.micState = 'failed';
+			this.log('publish failed', e);
+			return;
+		} finally {
+			if (this.publishing === room) this.publishing = null;
+		}
+		this.taps.forEach((t) => t.add('local', mic.track, false));
+		await this.applyMute(); // 发布期间又切过静音
+	}
+
+	private joinAt = 0;
+
+	/** 进房诊断，只写本地控制台；不要传入设备名、令牌、地址、房间或用户信息。 */
+	private log(stage: string, e?: unknown) {
+		const ms = Math.round(performance.now() - this.joinAt);
+		const err =
+			e instanceof ApiError ? `api ${e.status} ${e.code}` : e instanceof Error ? e.name : undefined;
+		console.info('[voice]', stage, { ms, mic: this.micPerm, audio: audioState(), err });
+	}
+
+	private blockedTimer: ReturnType<typeof setTimeout> | undefined;
+
+	/** 声音没播出来就提示点击；设备刚启动时稍等一下，免得闪一下提示。 */
+	private checkPlayback() {
+		const ok = () => !this.joined || (audioState() === 'running' && this.joined.canPlaybackAudio);
+		clearTimeout(this.blockedTimer);
+		if (ok()) {
+			this.audioBlocked = false;
+			return;
+		}
+		this.blockedTimer = setTimeout(() => {
+			if (ok() || this.audioBlocked) return;
+			this.audioBlocked = true;
+			this.log('playback blocked');
+		}, 1500);
+	}
+
+	/** 在点击事件里调用：重新启动播放。 */
+	async playAudio() {
+		void wakeAudio();
+		await this.room?.startAudio().catch(() => {});
+		this.checkPlayback();
 	}
 
 	/**
@@ -258,11 +376,13 @@ class VoiceSession {
 	private releaseMicSoon() {
 		clearTimeout(this.micIdleTimer);
 		this.micIdleTimer = setTimeout(() => {
-			if (this.micHolds > 0 || this.target || this.phase !== 'idle' || !this.mic) return;
-			const m = this.mic;
-			this.mic = null;
-			m.close();
-			sleepAudio();
+			if (this.micHolds > 0 || this.target || this.phase !== 'idle' || this.micP) return;
+			if (this.mic) {
+				this.mic.close();
+				this.mic = null;
+				this.micState = 'off';
+			}
+			sleepAudio(); // 只听时没有麦克风，离开后同样要停
 		}, 1000);
 	}
 
@@ -277,7 +397,7 @@ class VoiceSession {
 	 */
 	async connect(key: string, tokenPath: string, spaceId: string | null = null, retry = 0) {
 		if (!retry && this.channelId === key && this.phase !== 'idle') return;
-		const t0 = performance.now();
+		const t0 = (this.joinAt = performance.now());
 		void this.leave(); // 旧房间在后台断开，不等它
 		const seq = ++this.joinSeq;
 		this.target = { key, tokenPath, spaceId };
@@ -288,8 +408,12 @@ class VoiceSession {
 		this.reportStats = !tokenPath.startsWith('/guest');
 		this.polls = 0;
 		try {
-			const [tok, mic] = await Promise.all([this.token(tokenPath), this.ensureMic()]);
+			// 同时去拿麦克风，但不等它。自动重进时上次没拿到就不再弹窗打扰，由用户点重试
+			if (!retry || this.mic || this.micP) this.ensureMic().catch(() => {});
+			const tok = await this.token(tokenPath);
 			if (seq !== this.joinSeq) return;
+			this.log('token');
+			this.hd = tok.voice_quality === 'hd';
 			this.selfId = tok.identity;
 			this.roomName = tok.room;
 			void wakeAudio();
@@ -300,37 +424,34 @@ class VoiceSession {
 				disconnectOnPageLeave: true
 			});
 			this.room = room;
+			audioCtx().onstatechange = () => {
+				// 点了页面别处也会恢复，这时补一次 startAudio 让 livekit-client 的状态跟上
+				if (audioState() === 'running' && this.joined && !this.joined.canPlaybackAudio)
+					void this.playAudio();
+				else this.checkPlayback();
+			};
 			this.wire(room);
 			await room.connect(wsOrigin(), tok.token, { autoSubscribe: true });
 			if (seq !== this.joinSeq) return;
 			this.canSpeak = room.localParticipant.permissions?.canPublish !== false;
-			mic.set({ muted: this.micMuted || this.deafened || !this.canSpeak });
-			// 发布麦克风、切扬声器、开始播放互不依赖，一起做
+			this.log('signal');
+			this.joined = room;
+			// 发布麦克风、切扬声器、开始播放互不依赖，一起做；麦克风没就绪时由 openMic 之后发布
+			void this.publishMic();
 			await Promise.all([
-				this.canSpeak &&
-					room.localParticipant
-						.publishTrack(mic.track, {
-							source: Track.Source.Microphone,
-							dtx: true,
-							red: true,
-							audioPreset: { maxBitrate: tok.voice_quality === 'hd' ? 48_000 : 32_000 }
-						})
-						.then(async (pub) => {
-							if (seq !== this.joinSeq) return;
-							this.pub = pub;
-							if (this.micMuted || this.deafened) await pub.mute();
-							this.taps.forEach((t) => t.add('local', mic.track, false));
-						}),
 				prefs.speakerId && room.switchActiveDevice('audiooutput', prefs.speakerId).catch(() => {}),
-				room.startAudio()
+				room.startAudio().catch(() => {})
 			]);
 			if (seq !== this.joinSeq) return;
 			this.joinMs = Math.round(performance.now() - t0);
 			this.phase = 'connected';
+			this.log('connected');
+			this.checkPlayback();
 			this.refresh();
 			this.statsTimer = setInterval(() => void this.pollStats(), 2000);
 		} catch (e) {
 			if (seq !== this.joinSeq) return;
+			this.log('join failed', e);
 			// 重进时网络没恢复、被 CDN 拦下或限流都接着等；服务器明确拒绝（频道删了、没权限）才放弃
 			if (retry && !(e instanceof ApiError && e.refused)) {
 				this.rejoinLater(retry + 1);
@@ -370,6 +491,7 @@ class VoiceSession {
 	/** 用户主动离开：不再自动重进。 */
 	async leave() {
 		this.target = null;
+		this.joinSeq++; // 还在进行中的 connect 看到序号变了会自己退出
 		clearTimeout(this.rejoinTimer);
 		this.releaseMicSoon();
 		await this.reset();
@@ -382,8 +504,10 @@ class VoiceSession {
 		this.djRaw = '';
 		this.dj = null;
 		const room = this.room;
-		this.room = null;
+		this.room = this.joined = null;
 		this.pub = null;
+		this.micOn = false;
+		this.checkPlayback();
 		this.sharing = false;
 		this.screenViews.clear();
 		[...this.panners.keys()].forEach((sid) => this.unhook(sid));
@@ -532,6 +656,7 @@ class VoiceSession {
 			})
 			.on(RoomEvent.ParticipantPermissionsChanged, refresh)
 			.on(RoomEvent.ParticipantNameChanged, refresh)
+			.on(RoomEvent.AudioPlaybackStatusChanged, () => mine() && this.checkPlayback())
 			.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _pub, participant) => {
 				if (track.kind !== Track.Kind.Audio) {
 					refresh();
@@ -625,7 +750,7 @@ class VoiceSession {
 		const room = this.room;
 		if (!room) return;
 		const list = [peerOf(room.localParticipant, true)];
-		list[0].micMuted = this.micMuted;
+		list[0].micMuted = this.micMuted || !this.micOn;
 		room.remoteParticipants.forEach((p) => list.push(peerOf(p, false)));
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- 刷新内的临时集合
 		const seen = new Set<string>();
@@ -755,7 +880,6 @@ function subscribe<F>(map: Map<string, Set<F>>, topic: string, fn: F): () => voi
 
 function joinError(e: unknown): string {
 	if (e instanceof ApiError) return e.message;
-	if (e instanceof DOMException && e.name === 'NotAllowedError') return '浏览器没有允许使用麦克风';
 	if (e instanceof Error && /pc connection|ice|transport/i.test(e.message)) {
 		return '语音连不上：UDP 7881 不通。检查服务器安全组，或关掉限制 WebRTC 的浏览器插件、代理后再试';
 	}

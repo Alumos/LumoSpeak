@@ -1,6 +1,7 @@
 # LumoSpeak — CONTINUITY
 
 ## [PLANS]
+- 2026-12-27T08:58+08:00 [CODE] 分支 Alumos/edge-first-join-audio 待负责人决定合并；合并前后按 docs/08-edge-voice-checklist.md 在 Windows Edge 上验证。netease-lyrics-quality 分支也可能改 session.svelte.ts，合并时注意。
 - 2026-12-09T12:07Z [USER] 目标：浏览器端实时语音（射击游戏开黑），小范围私用，类 Discord；极致性能/网络传输、美观、功能多但易用易懂；后续音乐 Bot；docker compose 部署 VPS；GitHub Actions 构建。
 - 2026-12-09T12:40Z [CODE] 设计文档已完成，下一步按 docs/06-roadmap.md 从 M0（骨架 + compose + CI）开始实施。
 - 2026-12-09T13:24Z [CODE] M0 代码完成；下一步：用户建 GitHub 仓库并推送 → CI 验证镜像构建 → VPS 上 docker compose up -d 验收 M0 → 开始 M1（默认社区/语音频道、rtc-token、webhook→/ws、试音页）。
@@ -12,6 +13,7 @@
 - ~~2026-12-18T13:00+08:00 [USER] 要求为 Windows 客户端单列目录并写企业级开发文档 → [CODE] apps/desktop/（README + docs/00–08 + adr/0001–0005，均为"提议"）。下一步：站长做 D0 评审（01-prd §8 的 Q1–Q5、全部 ADR）→ D0 技术验证（WebView2 远端站点通话、Raw Input 真实游戏后台收键、窗口隐藏后语音与说话事件）。未经评审不写客户端代码。~~ → 被下一条取代（改为全原生）。
 - 2026-12-18T14:25+08:00 [USER] 客户端改为**全原生**（性能优先：内存、延迟；同时要美观）→ [CODE] apps/desktop/docs 全部按全原生重写（文档 0.2）。下一步：站长 D0 评审（01 §8 Q1–Q6、ADR-0003/0006–0011）→ D0 四项技术验证（Slint vs gpui 对比原型、WASAPI+nnnoiseless+LiveKit 音频链路、协议原型、Raw Input 真机）。未经评审不写客户端代码。
 ## [DECISIONS]
+- 2026-12-27T08:58+08:00 [USER] 同意按“最小修复方案”修复首次进房。[CODE] 进房不等麦克风；openMic 与 connect 谁后完成谁触发 publishMic()；自动重进时上次没拿到麦克风就不再弹窗，由用户点重试；诊断只写控制台 [voice]，不新增上报。
 - 2026-12-09T12:40Z [USER] 采纳架构：LiveKit SFU（自托管）+ Go lumo-api（SQLite）+ Go lumo-bot + SvelteKit SPA + ~~Caddy~~（13:20Z 取消，见下）；详见 docs/01-architecture.md。
 - 2026-12-09T12:40Z [USER] 采纳 UI：三栏草图（服务器栏 / 频道树内嵌成员 / 语音舞台 + 播放条 + 音效板 + 底部控制条），深色主题；组件库 shadcn-svelte + Lucide；见 docs/03-ui-design.md。
 - 2026-12-09T12:40Z [USER] 需求：支持注册用户 + 无注册“房间号+密码”访客直连。
@@ -53,6 +55,7 @@
 - 2026-12-18T14:25+08:00 [USER] 采纳全原生方案（ADR-0006 取代 0001/0002/0004/0005）。[CODE] 提议：直接接入现有协议、后端零改动（0007）；自管 WASAPI（IAudioClient3）+ nnnoiseless + 自研混音，不用 LiveKit PlatformAudio（0008）；管理后台 / 访客 / 初始化留在浏览器（0009）；界面 Slint 优先、D0 与 gpui 对比定稿（0010）；Velopack 安装更新（0011）；毛玻璃用预模糊壁纸，不做实时模糊。
 
 ## [PROGRESS]
+- 2026-12-27T08:58+08:00 [TOOL] 首次进房修复完成（本地提交，未推送）：session/mic/context、VoiceNotice.svelte、ControlBar、DeviceCheck，新增 session.test.ts。修复前新测试 21/21 失败，修复后全部通过；真实 Chrome 159 页面 9 个场景通过（LiveKit 与接口用替身）。真实 Edge、真实 LiveKit、双人听感 UNCONFIRMED。
 - 2026-12-09T12:40Z [TOOL] 新增 README.md、AGENTS.md、docs/01–06（共约 900 行）；仓库仍非 git 仓库，无代码。
 - 2026-12-09T13:20Z [TOOL] docs 全面改为 7881 单端口、无 Caddy 方案；05-deployment.md 重写。
 - 2026-12-09T13:35Z [TOOL] 05/01/04 文档改为内部网络方案，对外端口表只剩 7881 TCP+UDP。
@@ -74,6 +77,8 @@
 - 2026-12-12T11:05+08:00 [TOOL] v0.4.0 发布：4a5b6cd（毛玻璃可调、背景图来源、手机适配）、982e7ae Prepare v0.4.0（README、compose.1panel 三处镜像），标签 v0.4.0；ci 与 release 成功，GHCR 两个镜像均有 v0.4.0，GitHub Release 附 compose.1panel.yaml。包含 v0.3.0 之后的 UI 改版（e392ab2）与网易云点歌（d3bdfdb）。无数据库变更。待 VPS 上验收：手机上真实房间的聊天浮层、音乐面板、访客页。
 
 ## [DISCOVERIES]
+- 2026-12-27T08:58+08:00 [TOOL] livekit-client 2.26.2 的 LocalTrack.stop() 不区分外部传入的音轨，room.disconnect() 会停掉已发布的那条。旧代码每次进房都发布同一条 mic.track，切频道、断开重进、自动重进后发布的可能是已结束的轨（别人听不到）→ 改为每次发布 clone()。测试替身与真实 Chrome 均见旧轨 ended；线上是否因此无声 UNCONFIRMED。另：leave() 原来不递增 joinSeq，连接中点断开后旧流程仍会进房，已修。
+- 2026-12-27T08:45+08:00 [TOOL] 用户反馈 Edge 首次进入连麦不可用（只调查，未修复）：Chrome 159 + 全新上下文 + 假麦克风 + LiveKit 替身下，getUserMedia 一直不返回（等同授权弹窗未处理）时 connect() 停在 connecting 20 秒以上、无提示、不连 LiveKit，断开重进也无效（session.svelte.ts:221/279/291）；允许后立即连上。麦克风可用后无手势时 AudioContext 也是 running，自动播放拦截不像主因。真实 Edge 未复现，是否为该用户的原因 UNCONFIRMED。
 - 2026-12-09T12:07Z [ASSUMPTION] 浏览器失焦无法捕获全局热键 → 网页版默认语音激活，按键说话需 M6 Tauri 桌面壳。
 - 2026-12-10T10:00+08:00 [USER] M6 桌面版不做，只用浏览器（取代上一条里“按键说话需 M6”的计划）。路线图开发到此结束，剩余工作是 VPS 实测。
 - 2026-12-09T12:40Z [ASSUMPTION] WebRTC ICE 候选会暴露 rtc 公网 IP，CDN 无法隐藏源站 IP。
