@@ -145,6 +145,7 @@
 - 2026-12-20T17:05+08:00 [TOOL] v0.4.3 发布：50edcdb（CDN 拦截/限流时继续重进 + 全仓精简）、6a7a633 Prepare v0.4.3（两份 README 版本行、compose.1panel 三处镜像），轻量标签 v0.4.3；ci 与两个 release 全绿，GHCR lumospeak / lumospeak-bot 均有 v0.4.3；GitHub Release 手动创建并附 compose.1panel.yaml（release 工作流只推镜像，不建 Release）。下一步：用户在 VPS 升级后关 EdgeOne 直连对照测试，记录掉线时间与提示文字；仍掉线则查 VPS LiveKit 日志 reason。
 - 2026-12-27T08:56+08:00 [TOOL] 网易云 eapi /api/song/lyric/v1 不登录可用：lrc、tlyric 为 LRC 文本，开头混有 {"t":0,"c":[…]} 的制作人员 JSON 行；纯音乐带 pureMusic，未收录带 uncollected。
 - ~~2026-12-27T08:56+08:00 [CODE] 语音偏好整份存在 localStorage `lumo.voice`：以前存过任何一项的浏览器都带着 duck:true，新默认值对它们不生效，也分不清是否本人选择。未做迁移，待用户决定。~~ → 2026-12-27T09:00+08:00 已被用户决定取代：老用户也一次性重置为关闭（见 DECISIONS）。
+- 2026-12-27T16:22+08:00 [TOOL] v0.5.0 发布：PR #1 合并 01e3aa3（首次进房不等麦克风、网易云滚动歌词、播放进度基准、闪避默认关并重置一次）、44c8b0d Prepare v0.5.0（两份 README 版本行、compose.1panel 三处镜像），轻量标签 v0.5.0；ci（含 bot-live）与 main、标签两次 release 全绿，GHCR lumospeak / lumospeak-bot 均有 v0.5.0（linux/amd64、linux/arm64）；GitHub Release 手动创建并附 compose.1panel.yaml。下一步：用户在 VPS 上同时升级两个镜像，再按 docs/08-edge-voice-checklist.md 在 Windows Edge 上实测。已知：手机横屏音乐面板被裁切；播放中途卡顿后进度可能偏快。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。
