@@ -28,7 +28,7 @@ class FakeStream {
 }
 
 /** 用户怎么回应授权弹窗：测试里决定何时允许或报错。 */
-let asks: { allow: () => FakeStream; fail: (name: string) => void }[];
+let asks: { device?: string; allow: () => FakeStream; fail: (name: string) => void }[];
 let gate: Record<string, unknown>; // 发给门限 worklet 的最新参数
 let loads: string[];
 let addModule: (url: string) => Promise<void>;
@@ -101,7 +101,9 @@ class FakeRoom {
 	constructor(readonly opts: { webAudioMix: { audioContext: FakeContext } }) {
 		lk.rooms.push(this);
 	}
-	on() {
+	handlers = new Map<string, (...args: unknown[]) => void>();
+	on(event: string, fn: (...args: unknown[]) => void) {
+		this.handlers.set(event, fn);
 		return this;
 	}
 	connect() {
@@ -190,9 +192,10 @@ beforeEach(async () => {
 	vi.stubGlobal('navigator', {
 		permissions: { query: () => Promise.resolve({ state: permission }) },
 		mediaDevices: {
-			getUserMedia: () =>
+			getUserMedia: (c: { audio: { deviceId?: { exact: string } } }) =>
 				new Promise((resolve, reject) =>
 					asks.push({
+						device: c.audio.deviceId?.exact,
 						allow: () => {
 							const s = new FakeStream();
 							permission = 'granted';
@@ -296,6 +299,74 @@ it('stops the audio thread after leaving a room it only listened to', async () =
 	await voice.leave();
 	await tick(2000);
 	expect(ctxs[0].state).toBe('suspended');
+});
+
+it('plays music for a listener whose old prefs were just reset, and keeps their microphone settings', async () => {
+	const saved = { micId: 'usb', mode: 'ptt', threshold: 0.6, noiseSuppression: false, duck: true };
+	vi.stubGlobal('localStorage', {
+		getItem: (k: string) => (k === 'lumo.voice' ? JSON.stringify(saved) : null),
+		setItem() {}
+	});
+	class Node {
+		gain = { value: 1 };
+		pan = { setTargetAtTime() {} };
+		connect() {}
+		disconnect() {}
+	}
+	for (const n of ['GainNode', 'DelayNode', 'StereoPannerNode']) vi.stubGlobal(n, Node);
+	vi.stubGlobal('document', {
+		createElement: () => ({ append() {}, replaceChildren() {} }),
+		body: { append() {} }
+	});
+	vi.resetModules();
+	({ voice } = await import('./session.svelte.js'));
+	({ prefs } = await import('#lib/audio/prefs.svelte.js'));
+	const { RemoteAudioTrack } = await import('livekit-client');
+
+	void voice.join('c1');
+	await tick();
+	asks[0].fail('NotAllowedError');
+	await tick();
+	const [room] = rooms();
+	const dj = {
+		present: true,
+		now: { id: 'q1', pos_ms: 5000 },
+		queue: [],
+		paused: false,
+		volume: 0.5
+	};
+	const bot = {
+		identity: 'bot:dj',
+		attributes: { 'lumo.dj': JSON.stringify(dj) },
+		getTrackPublication: () => undefined,
+		setVolume: vi.fn()
+	};
+	const track = Object.assign(Object.create(RemoteAudioTrack.prototype) as object, {
+		kind: 'audio',
+		sid: 'music',
+		setWebAudioPlugins: vi.fn(),
+		attach: () => ({}),
+		detach: () => []
+	});
+	room.remoteParticipants.set(bot.identity, bot);
+	room.handlers.get('TrackSubscribed')!(track, {}, bot);
+	await tick();
+	expect(voice.micProblem).toBe('denied');
+	expect(voice.dj?.now?.pos_ms).toBe(5000);
+	expect(bot.setVolume).toHaveBeenLastCalledWith(0.5, undefined);
+	expect(track.setWebAudioPlugins.mock.calls[0][0]).toHaveLength(3); // 延迟、闪避增益、声像
+	expect(gate.enabled).toBe(false); // 压低音乐已重置为关闭
+	prefs.duck = true;
+	voice.syncDuck();
+	expect(gate.enabled).toBe(true);
+
+	void voice.retryMic();
+	await tick();
+	asks[1].allow();
+	await tick();
+	expect(asks.map((a) => a.device)).toEqual(['usb', 'usb']);
+	expect(room.published[0].gateAtPublish).toMatchObject({ mode: 'ptt', threshold: 0.6 });
+	expect(voice.dj?.now?.pos_ms).toBe(5000);
 });
 
 describe('leaving while the prompt is open', () => {

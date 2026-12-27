@@ -1,7 +1,8 @@
 # LumoSpeak — CONTINUITY
 
 ## [PLANS]
-- 2026-12-27T08:58+08:00 [CODE] 分支 Alumos/edge-first-join-audio 待负责人决定合并；合并前后按 docs/08-edge-voice-checklist.md 在 Windows Edge 上验证。netease-lyrics-quality 分支也可能改 session.svelte.ts，合并时注意。
+- 2026-12-27T09:10+08:00 [USER] 两个分支一起开 PR → [CODE] 已合并到 Alumos/voice-join-and-lyrics（无文本冲突），原分支不动；合并 PR、发版由负责人决定。
+- ~~2026-12-27T08:58+08:00 [CODE] 分支 Alumos/edge-first-join-audio 待负责人决定合并；合并前后按 docs/08-edge-voice-checklist.md 在 Windows Edge 上验证。netease-lyrics-quality 分支也可能改 session.svelte.ts，合并时注意。~~ → 被上一条取代；Windows Edge 验证仍待做。
 - 2026-12-09T12:07Z [USER] 目标：浏览器端实时语音（射击游戏开黑），小范围私用，类 Discord；极致性能/网络传输、美观、功能多但易用易懂；后续音乐 Bot；docker compose 部署 VPS；GitHub Actions 构建。
 - 2026-12-09T12:40Z [CODE] 设计文档已完成，下一步按 docs/06-roadmap.md 从 M0（骨架 + compose + CI）开始实施。
 - 2026-12-09T13:24Z [CODE] M0 代码完成；下一步：用户建 GitHub 仓库并推送 → CI 验证镜像构建 → VPS 上 docker compose up -d 验收 M0 → 开始 M1（默认社区/语音频道、rtc-token、webhook→/ws、试音页）。
