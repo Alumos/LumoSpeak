@@ -5,6 +5,7 @@ export type DenoiseEngine = 'rnnoise' | 'browser';
 export type Denoise = DenoiseEngine | 'off';
 
 export interface VoicePrefs {
+	v: number; // 数据版本，见 load()
 	micId: string;
 	speakerId: string;
 	mode: SpeakMode;
@@ -22,6 +23,7 @@ export interface VoicePrefs {
 
 const KEY = 'lumo.voice';
 const defaults: VoicePrefs = {
+	v: 1,
 	micId: '',
 	speakerId: '',
 	mode: 'vad',
@@ -40,7 +42,12 @@ const defaults: VoicePrefs = {
 function load(): VoicePrefs {
 	try {
 		const raw = localStorage.getItem(KEY);
-		return raw ? { ...defaults, ...(JSON.parse(raw) as Partial<VoicePrefs>) } : { ...defaults };
+		if (!raw) return { ...defaults };
+		const saved = JSON.parse(raw) as Partial<VoicePrefs>;
+		// 没有版本号的旧数据：duck 多半是当年的默认值，统一重置为关闭。
+		// 下次保存会带上版本号，之后本人再打开就一直保留。
+		if (!saved.v) Object.assign(saved, { v: defaults.v, duck: false });
+		return { ...defaults, ...saved };
 	} catch {
 		return { ...defaults };
 	}

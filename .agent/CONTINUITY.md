@@ -54,6 +54,7 @@
 - 2026-12-27T08:56+08:00 [USER] “说话时压低音乐”默认改为关闭；同意做歌词和播放进度修正，响度均衡、音质选择这次不做。
 - 2026-12-27T08:56+08:00 [CODE] 歌词不放进 lumo.dj（每次状态变化都会给全房间重发），走 GET /rooms/{room}/bot/lyrics 与访客版，只读、不需要点歌权限；Bot 按歌曲 ID 缓存 100 首，同一首并发只请求一次，失败不缓存。
 - 2026-12-27T08:56+08:00 [CODE] 播放进度从写出第一个音频包起算（Player.live / began(gen)），之前状态带 loading；有人进房时 Bot 重新发布一次状态。
+- 2026-12-27T09:00+08:00 [USER] 老用户的“说话时压低音乐”也一次性重置为关闭。[CODE] `lumo.voice` 加版本号 v（此前没有版本机制）：读到没有 v 的旧数据时只把 duck 当作 false，其余保留；读取时不写回，任何一次保存都会带上 v，之后本人打开的不再重置。
 ## [PROGRESS]
 - 2026-12-09T12:40Z [TOOL] 新增 README.md、AGENTS.md、docs/01–06（共约 900 行）；仓库仍非 git 仓库，无代码。
 - 2026-12-09T13:20Z [TOOL] docs 全面改为 7881 单端口、无 Caddy 方案；05-deployment.md 重写。
@@ -137,7 +138,7 @@
 - 2026-12-20T17:30+08:00 [TOOL] 掉线修复 + 全仓精简完成（未提交）：ApiError.refused（只信带错误码的 4xx、429 除外）替换重进时"任何 4xx 都放弃"；session.unhook() 修重连时 panner/回放 tap 泄漏。死代码：x/tools deadcode（server/bot）与前端引用统计均无（ncm.DecryptEAPI 为跨包测试辅助，保留）。服务端：staleBackups 修 backups() 双读可能越界；口令进频道单次查询；WS sub 去 N+1（VoiceRooms 直接给 ChannelID）；auth 改用 settings.Service（删 GetSetting/DeleteExpiredSessions 查询）；httpx.Internal、User.SiteAdmin、Presence.Member、media.SweepDir/ServeFile/IDRe 收拢重复；5 对纯转调包装合并；settings 整数项改 intFields 表驱动（TestIntFieldRanges 对照旧范围，变异测试可抓）。Bot：ncmOn 包装、defVolume/m.all()、joinCookie。前端：errorText/fail 统一 34 处错误提示、admin 概览只轮询 online、bytes()、wsOrigin()、subscribe()。make check 全绿、make web 成功；59 文件 +531/−698。未做（后续）：网易云 URL 缓存、seek 不重下、echo 共用 AudioContext、ducker/回放共用 MediaStreamSource、persisted() 存储统一、音乐 playhead/run 去重、sync.Once 限流器、tmp+rename 去重、SaveIcon 权限。
 - 2026-12-20T17:05+08:00 [TOOL] v0.4.3 发布：50edcdb（CDN 拦截/限流时继续重进 + 全仓精简）、6a7a633 Prepare v0.4.3（两份 README 版本行、compose.1panel 三处镜像），轻量标签 v0.4.3；ci 与两个 release 全绿，GHCR lumospeak / lumospeak-bot 均有 v0.4.3；GitHub Release 手动创建并附 compose.1panel.yaml（release 工作流只推镜像，不建 Release）。下一步：用户在 VPS 升级后关 EdgeOne 直连对照测试，记录掉线时间与提示文字；仍掉线则查 VPS LiveKit 日志 reason。
 - 2026-12-27T08:56+08:00 [TOOL] 网易云 eapi /api/song/lyric/v1 不登录可用：lrc、tlyric 为 LRC 文本，开头混有 {"t":0,"c":[…]} 的制作人员 JSON 行；纯音乐带 pureMusic，未收录带 uncollected。
-- 2026-12-27T08:56+08:00 [CODE] 语音偏好整份存在 localStorage `lumo.voice`：以前存过任何一项的浏览器都带着 duck:true，新默认值对它们不生效，也分不清是否本人选择。未做迁移，待用户决定。
+- ~~2026-12-27T08:56+08:00 [CODE] 语音偏好整份存在 localStorage `lumo.voice`：以前存过任何一项的浏览器都带着 duck:true，新默认值对它们不生效，也分不清是否本人选择。未做迁移，待用户决定。~~ → 2026-12-27T09:00+08:00 已被用户决定取代：老用户也一次性重置为关闭（见 DECISIONS）。
 
 ## [OUTCOMES]
 - 2026-12-09T13:24Z [TOOL] M0 代码完成并本地验证通过；未验证：~~Docker 镜像构建~~（13:42Z CI 已验证）、VPS 实机 compose 部署与 CDN 回源（M0 验收项）。仓库尚未 git init。
@@ -154,3 +155,4 @@
 - 2026-12-18T13:00+08:00 [TOOL] 新增 apps/desktop/（16 个 Markdown，约 1380 行），同步 README / README.zh-CN 路线图 M6 行、docs/06 M6 状态、AGENTS.md 入口；相对链接脚本校验全部有效。纯文档改动，未运行构建 / 测试；未提交。
 - 2026-12-18T14:25+08:00 [TOOL] apps/desktop 文档 0.2：重写 README、01/02/03/04/05/06/07/08，调整 00；新增 ADR 0006–0011，0001/0002/0004/0005 标记为被 0006 取代；根 README 两版 M6 行改为全原生。链接与章节引用脚本校验通过。纯文档，未提交。
 - 2026-12-27T08:56+08:00 [TOOL] 分支 Alumos/netease-lyrics-quality 三个本地提交（闪避默认关、播放进度基准、逐行歌词加翻译），未推送。经 scripts/hostenv.sh：web lint/check/51 个测试、两个 Go 模块 gofmt/vet/staticcheck/test -race、make web server bot 全过；无界面 Chrome 用模拟数据验证桌面与手机宽度。未验证：真实 LiveKit 房间（CI bot-live 需推送后才跑）、真机触屏、Safari / Firefox。已知：播放中途网络卡顿超过 200 ms 时进度仍会比声音快（player.go stream 不追赶）。
+- 2026-12-27T09:00+08:00 [TOOL] 闪避一次性重置完成（同分支第 4 个本地提交，未推送）：web 格式 / lint / check / 61 个测试 / 构建全过；未在真实老用户浏览器上验证。
